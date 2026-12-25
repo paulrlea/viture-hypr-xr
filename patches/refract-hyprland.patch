@@ -122,13 +122,14 @@ index 2b5c84c..b1ee77d 100644
  
 diff --git a/refract/core/displaymode_hypr.py b/refract/core/displaymode_hypr.py
 new file mode 100644
-index 0000000..acb57a2
+index 0000000..60c351c
 --- /dev/null
 +++ b/refract/core/displaymode_hypr.py
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,174 @@
 +"""Display control on Hyprland: the counterpart of displaymode_kde, with the
 +same functions. displaymode.py dispatches here; see refract.core.hypr."""
 +
++import glob
 +import re
 +import time
 +
@@ -260,8 +261,26 @@ index 0000000..acb57a2
 +                         x, y, m.get("scale") or 1.0)
 +
 +
++DRM = "/sys/class/drm"
++
++
++def _offers(connector, mode):
++    """Does the display itself list this mode right now? hyprctl reports the
++    mode a rule asked for even when the commit failed: replugged glasses come
++    back in 2D while it still says 3840x1080. True if sysfs cannot tell."""
++    lists = []
++    for path in glob.glob("%s/card*-%s/modes" % (DRM, connector)):
++        try:
++            with open(path) as f:
++                lists.append(f.read().split())
++        except OSError:
++            pass
++    return not lists or any("%dx%d" % tuple(mode) in m for m in lists)
++
++
 +def is_sbs(connector):
-+    return _size(_find(connector)) == SBS_MODE
++    return (_size(_find(connector)) == SBS_MODE
++            and _offers(connector, SBS_MODE))
 +
 +
 +def wait_for_mode(monitor, mode=SBS_MODE, tries=20, delay=0.5):
@@ -271,10 +290,11 @@ index 0000000..acb57a2
 +    for _ in range(tries):
 +        try:
 +            m = _find(monitor)
-+            if _size(m) == tuple(mode) and m.get("scale", 1) == 1:
++            offered = _offers(monitor, mode)
++            if offered and _size(m) == tuple(mode) and m.get("scale", 1) == 1:
 +                return True
 +            hz = [r for w, h, r in _modes(m or {}) if (w, h) == tuple(mode)]
-+            if hz:
++            if offered and hz:
 +                hypr.set_monitor(monitor, "%dx%d@%.2f" % (mode + (max(hz),)))
 +        except RuntimeError:
 +            pass                    # mid re-enumeration; ask again
