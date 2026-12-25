@@ -598,10 +598,18 @@ index 0000000..d949805
 +        move_cursor(x, y)
 +    return True
 diff --git a/refract/core/render.py b/refract/core/render.py
-index 31c0dd1..eab9ae0 100644
+index 31c0dd1..9010ce9 100644
 --- a/refract/core/render.py
 +++ b/refract/core/render.py
-@@ -13,6 +13,8 @@ import time
+@@ -6,6 +6,7 @@ process owns the glasses; switching modes is a scene swap, no device handoff,
+ no GL context churn).
+ """
+ 
++import functools
+ import math
+ import os
+ import signal
+@@ -13,6 +14,8 @@ import time
  
  import numpy as np
  
@@ -610,7 +618,7 @@ index 31c0dd1..eab9ae0 100644
  SCREEN_VERT = """
  #version 330 core
  in vec3 aPos;
-@@ -190,6 +192,22 @@ def rot_y(rad):
+@@ -190,6 +193,22 @@ def rot_y(rad):
      return m
  
  
@@ -633,7 +641,15 @@ index 31c0dd1..eab9ae0 100644
  def screen_mesh(centre_yaw, width, height, distance, curve, segments=24):
      """World-space vertices for one screen, laid on a cylinder of radius
      `distance`. curve=0 is flat (a tangent plane); curve=1 follows the cylinder
-@@ -551,6 +569,8 @@ class App:
+@@ -221,6 +240,7 @@ def screen_mesh(centre_yaw, width, height, distance, curve, segments=24):
+     return np.array(verts, dtype="f4").reshape(-1)
+ 
+ 
++@functools.lru_cache(maxsize=32)    # loading searches the font folders
+ def _font(size):
+     from PIL import ImageFont
+     try:
+@@ -551,6 +571,8 @@ class App:
          self._unplug_dialog = None        # zenity asking "quit?", or None
          self._frame_rot = None            # per-frame pose, see head_rot()
          self._reassert_at = None          # see reassert_output_soon()
@@ -642,7 +658,7 @@ index 31c0dd1..eab9ae0 100644
          self.scenes = []
          self.quit = False
          self.t0 = None
-@@ -560,6 +580,9 @@ class App:
+@@ -560,6 +582,9 @@ class App:
          # Not GLFW: Mutter moves a fullscreen window onto the laptop panel
          # whenever the monitor set changes (Desk adds two virtual monitors),
          # and only GTK can reliably put it back (see reassert_output()).
@@ -652,7 +668,7 @@ index 31c0dd1..eab9ae0 100644
          if platform in ("x11", "wayland"):
              os.environ["GDK_BACKEND"] = platform
          import gi
-@@ -596,6 +619,9 @@ class App:
+@@ -596,6 +621,9 @@ class App:
  
          self.win = Gtk.Window(title=title)
          self.win.set_child(self.area)
@@ -662,7 +678,7 @@ index 31c0dd1..eab9ae0 100644
          self.win.connect("close-request", self._on_close_request)
          keyc = Gtk.EventControllerKey()
          keyc.connect("key-pressed", self._gtk_key)
-@@ -866,6 +892,15 @@ class App:
+@@ -866,6 +894,15 @@ class App:
          self._pump()
          if self.win.is_active():
              return True
@@ -678,7 +694,7 @@ index 31c0dd1..eab9ae0 100644
          for retry in (True, False):
              try:
                  inp = self._ensure_input()
-@@ -919,9 +954,54 @@ class App:
+@@ -919,9 +956,54 @@ class App:
          if not self.windowed:
              self._reassert_at = time.time() + self.REASSERT_AFTER
  
@@ -733,7 +749,7 @@ index 31c0dd1..eab9ae0 100644
          try:
              inp = self._ensure_input() if self._input else None
              if inp and inp.ready() and len(inp.specs) > 1:
-@@ -930,6 +1010,17 @@ class App:
+@@ -930,6 +1012,17 @@ class App:
          except Exception:                                 # noqa: BLE001
              pass
  
@@ -751,7 +767,7 @@ index 31c0dd1..eab9ae0 100644
      def _ensure_input(self):
          """A capture session used only for pointer input: the glasses output
          first (to click ourselves into focus), the laptop panel second (to
-@@ -984,6 +1075,16 @@ class App:
+@@ -984,9 +1077,22 @@ class App:
              return False
          if cmd == "recenter":
              self.recenter()
@@ -768,7 +784,13 @@ index 31c0dd1..eab9ae0 100644
          elif cmd == "save":
              self.config_dirty = True
              self.save_config()
-@@ -1206,6 +1307,8 @@ class App:
++        elif cmd == "diag":
++            self.hud.show()
++            self.hud.page = "diag"
+         elif cmd == "hud":
+             self.hud.toggle()
+         elif cmd == "quit":
+@@ -1206,6 +1312,8 @@ class App:
                      ok = self.reassert_output()
                      print("  window re-placed on %s%s" % (
                          self.monitor, "" if ok else " -- FAILED"), flush=True)
@@ -989,6 +1011,28 @@ index 0000000..aa2c9b0
 +                print("  hyprland     : %s" % e, flush=True)
 +        self._created = []
 +        self.started = False
+diff --git a/refract/ctl.py b/refract/ctl.py
+index 29130f0..3fbdd7b 100644
+--- a/refract/ctl.py
++++ b/refract/ctl.py
+@@ -3,7 +3,7 @@
+     python -m refract.ctl park          # hand the desktop back
+     python -m refract.ctl resume
+     python -m refract.ctl handoff       # toggle -- bind this to a hotkey
+-    python -m refract.ctl recenter | hud | quit | left | centre | right
++    python -m refract.ctl recenter | hud | diag | quit | left | centre | right
+ 
+ Exists because the keyboard is not reliably ours: our window is fullscreen on
+ the glasses output, the wearer is typing into something on the laptop, and
+@@ -22,7 +22,7 @@ import sys
+ 
+ from refract.core.control import SOCK_PATH
+ 
+-COMMANDS = ["park", "resume", "handoff", "recenter", "hud", "save",
++COMMANDS = ["park", "resume", "handoff", "recenter", "hud", "diag", "save",
+             "quit", "follow", "curve", "nearer", "farther", "smaller", "bigger",
+             "fill", "left", "centre", "right"]
+ 
 diff --git a/refract/desk/scene.py b/refract/desk/scene.py
 index f828235..3c9c3b9 100644
 --- a/refract/desk/scene.py
@@ -1359,6 +1403,176 @@ index f828235..3c9c3b9 100644
          elif cmd == "curve":
              cfg["curve"] = 0.0 if self._cfg("curve") > 0.5 else 1.0
              app.config_dirty = True
+diff --git a/refract/shell/diagnostics.py b/refract/shell/diagnostics.py
+new file mode 100644
+index 0000000..3d8b09d
+--- /dev/null
++++ b/refract/shell/diagnostics.py
+@@ -0,0 +1,164 @@
++"""Diagnostics page of the HUD: what the laptop-screen camera lock sees, and
++what the IMU reports. The lock runs in its own process (it owns the camera) and
++leaves its latest reading in XDG_RUNTIME_DIR."""
++
++import json
++import os
++import time
++from collections import deque
++
++from refract.core.render import _font
++
++RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
++LOCK_STATE = os.path.join(RUNTIME, "refract-lock.json")
++LOCK_FRAME = os.path.join(RUNTIME, "refract-lock.gray")    # 160x90, 8 bit
++FRAME = (160, 90)
++HISTORY_S = 60.0
++
++TEXT = (232, 238, 248, 255)
++MUTED = (138, 148, 165, 255)
++GRID = (70, 84, 104, 255)
++GOOD = (110, 220, 140, 255)
++WARN = (240, 190, 90, 255)
++BAD = (240, 110, 110, 255)
++AXES = (("yaw  (+ left)", (120, 200, 235, 255)),
++        ("pitch  (+ down)", GOOD), ("roll", WARN))
++
++
++def _wrap(a):
++    return (a + 180.0) % 360.0 - 180.0
++
++
++class Diagnostics:
++    def __init__(self):
++        self.trace = deque()       # (t, yaw, pitch, roll) from the centre
++        self.rate = 0.0            # IMU samples per second
++        self._count = None         # (t, head.samples)
++
++    def sample(self, head, now):
++        """Called every frame; keeps 10 readings a second."""
++        if not head or not head.euler:
++            return
++        if self.trace and now - self.trace[-1][0] < 0.1:
++            return
++        ref = head.eref or (0.0, 0.0, 0.0)
++        roll, pitch, yaw = (_wrap(a - b) for a, b in zip(head.euler, ref))
++        self.trace.append((now, yaw, pitch, roll))
++        while now - self.trace[0][0] > HISTORY_S:
++            self.trace.popleft()
++        if self._count is None:
++            self._count = (now, head.samples)
++        elif now - self._count[0] >= 1.0:
++            t, n = self._count
++            self.rate = (head.samples - n) / (now - t)
++            self._count = (now, head.samples)
++
++    # -- drawing ------------------------------------------------------------
++
++    def draw(self, img, d, head, now):
++        self._camera(img, d, 44, 130, 480, 270)
++        self._readings(d, 556, 130, head)
++        self._traces(d, 44, 512, 1064, 270, now)
++
++    def _lock_state(self):
++        try:
++            with open(LOCK_STATE) as f:
++                return json.load(f)
++        except (OSError, ValueError):
++            return None
++
++    def _camera(self, img, d, x, y, w, h):
++        from PIL import Image
++        state = self._lock_state()
++        age = time.time() - state["t"] if state else None
++        d.text((x, y - 24), "LAPTOP SCREEN LOCK", font=_font(22),
++               anchor="lm", fill=MUTED)
++        d.rectangle([x, y, x + w, y + h], outline=GRID, width=2)
++        if age is None or age > 2.0:
++            d.text((x + w / 2, y + h / 2), "lock is not running",
++                   font=_font(28), anchor="mm", fill=BAD)
++            return
++        try:
++            with open(LOCK_FRAME, "rb") as f:
++                frame = Image.frombytes("L", FRAME, f.read())
++            img.paste(frame.resize((w - 2, h - 2)).convert("RGBA"),
++                      (x + 1, y + 1))
++        except (OSError, ValueError):
++            pass
++        if state["found"]:
++            fx, fy, fw = state["found"]
++            colour = GOOD if state["steady"] else WARN
++            d.rectangle([x + (fx - fw / 2) * w, y + (fy - fw / 2) * h,
++                         x + (fx + fw / 2) * w, y + (fy + fw / 2) * h],
++                        outline=colour, width=3)
++            d.ellipse([x + fx * w - 5, y + fy * h - 5,
++                       x + fx * w + 5, y + fy * h + 5], fill=colour)
++        bx, by = x + state["boresight"][0] * w, y + state["boresight"][1] * h
++        d.line([bx - 14, by, bx + 14, by], fill=BAD, width=2)
++        d.line([bx, by - 14, bx, by + 14], fill=BAD, width=2)
++        if not state["found"]:
++            status, colour = "no screen in view", BAD
++        elif not state["steady"]:
++            status, colour = "screen seen, waiting for a steady view", WARN
++        else:
++            status, colour = "screen seen, steady", GOOD
++        d.text((x, y + h + 22), status, font=_font(24), anchor="lm",
++               fill=colour)
++        d.text((x, y + h + 52), "box: detected screen   cross: your centre",
++               font=_font(20), anchor="lm", fill=MUTED)
++
++    def _readings(self, d, x, y, head):
++        def line(label, value, colour=TEXT):
++            nonlocal y
++            d.text((x, y), label, font=_font(22), anchor="lm", fill=MUTED)
++            d.text((x + 240, y), value, font=_font(24), anchor="lm",
++                   fill=colour)
++            y += 36
++
++        state = self._lock_state()
++        last = state.get("last") if state else None
++        if last:
++            line("Last correction", "%+.1f right, %+.1f down"
++                 % (last["right"], last["down"]))
++            line("", "too far off: ignored" if last["ignored"] else "sent",
++                 WARN if last["ignored"] else GOOD)
++            line("Screen width", "%.1f deg" % last["width"])
++            line("Measured", "%.0f s ago" % (time.time() - last["t"]))
++        else:
++            line("Last correction", "none yet")
++        y += 14
++        if not head or not head.euler:
++            line("IMU", "no data", BAD)
++            return
++        line("IMU rate", "%.0f Hz" % self.rate,
++             GOOD if self.rate > 100 else WARN)
++        if self.trace:
++            line("From centre", "yaw %+.1f  pitch %+.1f  roll %+.1f"
++                 % self.trace[-1][1:])
++        line("Raw", "yaw %+.1f  pitch %+.1f  roll %+.1f"
++             % tuple(head.euler[::-1]))
++        if head.aux:
++            gyro, accel = head.aux[0], head.aux[1]
++            line("Gyroscope", "  ".join("%+.2f" % v for v in gyro))
++            line("Accelerometer", "  ".join("%+.2f" % v for v in accel))
++
++    def _traces(self, d, x, y, w, h, now):
++        d.text((x, y - 24), "FROM CENTRE, LAST 60 SECONDS (deg)",
++               font=_font(22), anchor="lm", fill=MUTED)
++        row = h / 3.0
++        for i, (name, colour) in enumerate(AXES):
++            top, mid = y + i * row, y + i * row + row / 2
++            d.rectangle([x, top, x + w, top + row - 4], outline=GRID)
++            d.line([x, mid, x + w, mid], fill=GRID)
++            values = [p[i + 1] for p in self.trace]
++            # never tighter than 2 degrees, or sensor noise looks like drift
++            span = max([2.0] + [abs(v) for v in values])
++            points = [(x + w - (now - p[0]) / HISTORY_S * w,
++                       mid - p[i + 1] / span * (row / 2 - 6))
++                      for p in self.trace]
++            if len(points) > 1:
++                d.line(points, fill=colour, width=2)
++            d.text((x + 10, top + 16), name, font=_font(20), anchor="lm",
++                   fill=colour)
++            d.text((x + w - 10, top + 16), "+/- %.0f" % span, font=_font(20),
++                   anchor="rm", fill=MUTED)
 diff --git a/refract/shell/globalsettings.py b/refract/shell/globalsettings.py
 index 1e5677d..b5fda84 100644
 --- a/refract/shell/globalsettings.py
@@ -1416,6 +1630,100 @@ index 1e5677d..b5fda84 100644
          Setting("HUD key", INFO, text=hud_keys),
          Setting("Triple head-bob opens HUD", BOOL, key="head_bob",
                  default=True, available=has_imu),
+diff --git a/refract/shell/hud.py b/refract/shell/hud.py
+index 95a76b3..bccb35b 100644
+--- a/refract/shell/hud.py
++++ b/refract/shell/hud.py
+@@ -20,6 +20,7 @@ import numpy as np
+ 
+ from refract.core import settings as S
+ from refract.core.render import Overlay, _font
++from refract.shell.diagnostics import Diagnostics
+ from refract.shell.globalsettings import about_schema, global_schema
+ 
+ HUD_PX = (1152, 864)
+@@ -74,6 +75,7 @@ class Hud:
+         self.page = "root"
+         self.row = 0
+         self.overlay = Overlay(app, HUD_PX)
++        self.diag = Diagnostics()
+         self.focused = False
+         self._gaze_ref = None
+         self._pointer_from = None  # see on_cursor()
+@@ -150,7 +152,10 @@ class Hud:
+ 
+     def update_gaze(self, app, dt, now):
+         """Select by looking, activate by dwelling. No keyboard involved."""
+-        if not self.open or self.focused or not app.head or not self.rows:
++        self.diag.sample(app.head, time.time())
++        # looking around must not press anything on the diagnostics page
++        if not self.open or self.focused or not app.head or not self.rows \
++                or self.page == "diag":
+             return
+         if app.win.is_active():
+             # focus can land after show() stopped waiting for it
+@@ -199,6 +204,8 @@ class Hud:
+             for s in schema:
+                 rows.append(Row("setting", s.label, setting=s))
+             rows.append(Row("link", "Global Settings", target="global"))
++        elif self.page == "diag":
++            rows.append(Row("link", "Back", target="global"))
+         elif self.page == "about":
+             for s in about_schema(self.app):
+                 rows.append(Row("setting", s.label, setting=s))
+@@ -206,11 +213,13 @@ class Hud:
+         else:
+             for s in global_schema(self.app):
+                 rows.append(Row("setting", s.label, setting=s))
++            rows.append(Row("link", "Diagnostics", target="diag"))
+             rows.append(Row("link", "About", target="about"))
+             rows.append(Row("link", "Back", target="root"))
+-        # Quit lives on EVERY page: the one action you must be able to reach
+-        # from anywhere, keyboard or not.
+-        rows.append(Row("quit", "Really quit? choose again to confirm"
++        # Quit lives on every menu page: the one action you must be able to
++        # reach from anywhere, keyboard or not.
++        if self.page != "diag":
++            rows.append(Row("quit", "Really quit? choose again to confirm"
+                         if self._confirm_quit else "Quit Refract"))
+         self.rows = rows
+         self.row = max(0, min(len(rows) - 1, self.row))
+@@ -225,7 +234,9 @@ class Hud:
+         scene = self.app.scene
+         vals = tuple(S.format_value(self.app, r.setting)
+                      for r in self.rows if r.setting)
+-        return (self.page, self.row,
++        # the diagnostics page is live: redraw it 8 times a second
++        live = int(self._now * 8) if self.page == "diag" else 0
++        return (live, self.page, self.row,
+                 scene.title if scene else "", vals, dwell, self.focused,
+                 tuple(r.label for r in self.rows))
+ 
+@@ -249,7 +260,7 @@ class Hud:
+         self._pointer_from = None        # the pointer must move to take over
+         if key == g.KEY_ESCAPE:
+             if self.page != "root":
+-                self.page, self.row = ("global" if self.page == "about"
++                self.page, self.row = ("global" if self.page in ("about", "diag")
+                                        else "root"), 0
+             else:
+                 self.close()
+@@ -366,6 +377,15 @@ class Hud:
+         d.arc([6, 6, 66, 66], 180, 270, fill=(235, 248, 255, 220), width=3)
+         d.line([36, 6, w * 0.5, 6], fill=(235, 248, 255, 130), width=2)
+ 
++        if self.page == "diag":
++            d.text((44, 46), "DIAGNOSTICS", font=_font(34), anchor="lm",
++                   fill=TEXT)
++            d.text((w - 44, 46), "Esc: back     3 nods: close", font=_font(24),
++                   anchor="rm", fill=MUTED)
++            d.line([44, 82, w - 44, 82], fill=(70, 84, 104, 255), width=2)
++            self.diag.draw(img, d, self.app.head, self._now)
++            return np.asarray(img, dtype=np.uint8), rects
++
+         scene = self.app.scene
+         d.text((44, 46), "REFRACT", font=_font(34), anchor="lm", fill=TEXT)
+         d.text((w - 44, 46), "in: %s" % (scene.title if scene else "-"),
 diff --git a/tests/selftest.py b/tests/selftest.py
 index 223d244..7efcc55 100644
 --- a/tests/selftest.py
@@ -1580,10 +1888,10 @@ index 0000000..ae7dec0
 +exec hyprland-share-picker "$@"
 diff --git a/tools/laptop-lock.py b/tools/laptop-lock.py
 new file mode 100755
-index 0000000..3a34f5b
+index 0000000..e41a420
 --- /dev/null
 +++ b/tools/laptop-lock.py
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,245 @@
 +#!/usr/bin/env python3
 +"""Center Refract's screens on the laptop panel, seen by the glasses camera.
 +
@@ -1623,6 +1931,20 @@ index 0000000..3a34f5b
 +# The width places the side screens, and now and then something else is taken
 +# for the panel: send the median of this many readings, once there are a few
 +WIDTH_HISTORY, WIDTH_MIN = 15, 3
++
++
++def publish(gray, state):
++    """For Refract's diagnostics page, which cannot open the camera itself."""
++    from refract.shell.diagnostics import FRAME, LOCK_FRAME, LOCK_STATE
++    step = W // FRAME[0]
++    try:
++        for path, data in ((LOCK_FRAME, gray[::step, ::step].tobytes()),
++                           (LOCK_STATE, json.dumps(state).encode())):
++            with open(path + ".tmp", "wb") as f:
++                f.write(data)
++            os.replace(path + ".tmp", path)
++    except OSError:
++        pass
 +
 +
 +def find_screen(gray):
@@ -1741,6 +2063,7 @@ index 0000000..3a34f5b
 +    recent = deque(maxlen=8)
 +    widths = deque(maxlen=WIDTH_HISTORY)
 +    last_sent = 0.0
++    last = None                                    # latest correction
 +    start = time.monotonic()
 +    # SIGUSR1 (tools/calibrate-lock.sh): the wearer is looking dead at the
 +    # laptop, so take the next steady sighting as the new centre
@@ -1763,8 +2086,11 @@ index 0000000..3a34f5b
 +        recent.append(find_screen(gray))
 +        hits = [p for p in recent if p]
 +        # steady: the screen found, and the head still, for most of 0.8 s
-+        if (len(recent) == 8 and len(hits) >= 7
-+                and np.ptp(np.array(hits)[:, :2], axis=0).max() < 0.012):
++        steady = bool(len(recent) == 8 and len(hits) >= 7
++                      and np.ptp(np.array(hits)[:, :2], axis=0).max() < 0.012)
++        publish(gray, {"t": time.time(), "found": recent[-1], "steady": steady,
++                       "boresight": boresight, "last": last})
++        if steady:
 +            point = tuple(np.median(np.array(hits), axis=0).tolist())
 +            if a.calibrate:
 +                save_boresight(point[:2])
@@ -1781,6 +2107,10 @@ index 0000000..3a34f5b
 +                width = panel_width(point, a.hfov)
 +                print("screen is %+.1f deg right, %+.1f deg down, %.1f deg "
 +                      "wide" % (right, down, width), flush=True)
++                last = {"t": time.time(), "right": right, "down": down,
++                        "width": width, "ignored": bool(
++                            a.watch and max(abs(right), abs(down))
++                            > AIM_MAX_OFF_DEG)}
 +                if not a.dry_run:
 +                    from refract.ctl import send
 +                    # where the side screens go in see-through mode
