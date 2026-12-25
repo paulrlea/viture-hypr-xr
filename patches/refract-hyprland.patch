@@ -1480,13 +1480,12 @@ index 0000000..f16638f
 +    assert lock.angles((0.6, 0.5), (0.5, 0.5), 75)[0] > 0
 diff --git a/tools/calibrate-lock.sh b/tools/calibrate-lock.sh
 new file mode 100755
-index 0000000..9050016
+index 0000000..25a90af
 --- /dev/null
 +++ b/tools/calibrate-lock.sh
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,15 @@
 +#!/usr/bin/env bash
-+# Look at the middle of the laptop screen, then run this (bound to a key): the
-+# running laptop lock takes that as its new centre. Without the lock, recenter.
++# Bound to Super+Ctrl+Space: the same as "Recenter now" in Refract's menu.
 +say() { notify-send -i refract Refract "$1" 2>/dev/null; }
 +# in VR (monado-viture) the same key recenters the headset view instead
 +if pgrep -x monado-service >/dev/null; then
@@ -1494,10 +1493,9 @@ index 0000000..9050016
 +    say "VR view recentered"
 +    exit
 +fi
-+if pkill -USR1 -f 'laptop-lock\.py --watch'; then
-+    say "Hold still, looking at the middle of the laptop screen"
-+elif (cd "$(dirname "$(readlink -f "$0")")/.." && .venv/bin/python -m refract.ctl recenter); then
-+    say "Laptop lock is not running: recentered instead"
++cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
++if .venv/bin/python -m refract.ctl recenter; then
++    say "Recentered"
 +else
 +    say "Refract is not running"
 +fi

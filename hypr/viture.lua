@@ -3,8 +3,8 @@
 local home = os.getenv("HOME")
 local refract = (os.getenv("VITURE_XR_HOME") or home .. "/.local/share/viture-xr") .. "/refract"
 
--- Refract: look at the laptop, press to set the centre of the laptop lock
-hl.bind("SUPER + CTRL + SPACE", hl.dsp.exec_cmd(refract .. "/tools/calibrate-lock.sh"), { description = "Refract: calibrate laptop lock (look at the laptop)" })
+-- Refract: recenter the screens (the VR view while VR runs)
+hl.bind("SUPER + CTRL + SPACE", hl.dsp.exec_cmd(refract .. "/tools/calibrate-lock.sh"), { description = "Refract: recenter" })
 hl.bind("SUPER + CTRL + minus", hl.dsp.exec_cmd(home .. "/.local/bin/viture-depth less"), { description = "VR depth: less" })
 hl.bind("SUPER + CTRL + equal", hl.dsp.exec_cmd(home .. "/.local/bin/viture-depth more"), { description = "VR depth: more" })
 
