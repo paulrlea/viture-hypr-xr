@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Run the desktop on the NVIDIA GPU for the next login only (for VR).
+# usage: vr-gpu [on|off|status]
+flag=$HOME/.config/hypr/nvidia-once
+case ${1:-on} in
+    on) echo "${HYPRLAND_INSTANCE_SIGNATURE:-none}" >"$flag"
+        echo "Armed: your next login runs on NVIDIA, the one after is normal again." ;;
+    off) rm -f "$flag"; echo "Disarmed." ;;
+    status) [[ -e $flag ]] && echo "armed for the next login" || echo "not armed"
+        echo "this session: ${AQ_DRM_DEVICES:-default GPU order}" ;;
+    *) echo "usage: vr-gpu [on|off|status]" >&2; exit 2 ;;
+esac

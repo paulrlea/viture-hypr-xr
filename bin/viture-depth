@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Change the VR eye separation while monado-viture runs: less if you see double.
+# usage: viture-depth less|more
+f=$HOME/.config/viture-vr-ipd
+mm=$(cat "$f" 2>/dev/null); [[ $mm =~ ^[0-9]+$ ]] || mm=45
+case $1 in
+    less) mm=$((mm - 5)) ;;
+    more) mm=$((mm + 5)) ;;
+    *) echo "usage: viture-depth less|more" >&2; exit 2 ;;
+esac
+mm=$((mm < 0 ? 0 : mm > 80 ? 80 : mm))
+echo "$mm" >"$f"
+pgrep -x monado-service >/dev/null && printf 'ipd %d' "$mm" >/dev/udp/127.0.0.1/4242
+notify-send -h string:x-canonical-private-synchronous:viture-depth VR "Eye separation $mm mm" 2>/dev/null

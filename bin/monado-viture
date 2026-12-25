@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Run Monado on the VITURE glasses, as an OpenXR headset for Chromium and other
+# apps. Ctrl+C stops it and brings Refract back.
+# usage: monado-viture [--nvidia]
+nvidia=; [[ $1 == --nvidia ]] && nvidia=1
+vx=${VITURE_XR_HOME:-$HOME/.local/share/viture-xr}
+monado=$vx/monado/build
+drv=$vx/xrdriver
+refract=$vx/refract
+# the vendor SDK's switch: tools/viture-hw.py reported OK but the display stayed 2D
+hw=("$refract/.venv/bin/python" "$refract/tools/viture-ctl.py")
+
+[[ -x $monado/src/xrt/targets/service/monado-service ]] || { echo "Monado is not built yet" >&2; exit 1; }
+pgrep -x xrDriver >/dev/null && { echo "xrDriver is already running; stop it first" >&2; exit 1; }
+
+running() { pgrep -f 'python -m refract( |$)' >/dev/null; }
+had_refract= driver= sbs=
+watcher=$(pgrep -f 'glasses-autostart\.sh')
+
+cleanup() {
+    [[ $anr ]] && hyprctl eval "hl.config({misc={enable_anr_dialog=$anr}})" >/dev/null
+    if [[ $driver ]]; then kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null; fi
+    # drop the forced 3840x1080: left in place, Hyprland keeps trying it after
+    # the glasses are back in 2D, and the screen stays black
+    [[ $output ]] && hyprctl eval "hl.monitor({output='$output', mode='preferred', position='auto', scale=1})" >/dev/null
+    [[ $sbs ]] && timeout 20 "${hw[@]}" 3d off >/dev/null && sleep 6
+    [[ $had_refract ]] && systemd-run --user --collect --quiet --unit=refract-auto \
+        "$HOME/.local/bin/refract" --preset laptop
+    [[ $watcher ]] && kill -CONT $watcher 2>/dev/null
+}
+trap cleanup EXIT
+log=$HOME/.local/state/monado-viture.log
+mkdir -p "${log%/*}"
+exec > >(tee "$log") 2>&1
+trap 'exit 130' INT TERM HUP
+
+# pause the replug watcher so it does not restart Refract under us
+[[ $watcher ]] && kill -STOP $watcher
+if running; then
+    had_refract=1
+    systemctl --user stop refract-auto 2>/dev/null
+    pkill -TERM -f 'python -m refract( |$)'
+    for _ in $(seq 20); do running || break; sleep 1; done
+    running && { echo "Refract did not quit" >&2; exit 1; }
+fi
+
+# does the glasses' display offer the side-by-side mode yet?
+wide() { grep -qx 3840x1080 /sys/class/drm/card*-DP-*/modes 2>/dev/null; }
+# a switch sent while Refract's own switch back to 2D is settling gets lost
+[[ $had_refract ]] && sleep 6
+sbs=1
+wide || timeout 20 "${hw[@]}" 3d on
+for _ in $(seq 10); do wide && break; sleep 1; done
+if ! wide; then
+    echo "switch the glasses to 3D with the button on them (waiting 30 s)"
+    notify-send xrdome "Switch the glasses to 3D with the button on them" 2>/dev/null
+    for _ in $(seq 30); do wide && break; sleep 1; done
+    wide || { echo "the glasses did not switch to 3D" >&2; exit 1; }
+fi
+sleep 2
+output=$(hyprctl monitors all -j | python3 -I -c 'import json,sys
+print(next((m["name"] for m in json.load(sys.stdin) if m["model"]=="VITURE"), ""))')
+[[ $output ]] || { echo "no VITURE display found" >&2; exit 1; }
+hyprctl eval "hl.monitor({output='$output', mode='3840x1080@60', position='auto', scale=1})" >/dev/null
+sleep 2
+
+rm -f /dev/shm/xr_driver_state   # a leftover file would look calibrated already
+LD_LIBRARY_PATH=$drv/xr_driver_lib "$drv/xr_driver/bin/xrDriver" >/dev/null 2>&1 &
+driver=$!
+echo "waiting for head tracking to calibrate; keep your head still"
+ready=
+for _ in $(seq 30); do
+    sleep 1
+    kill -0 "$driver" 2>/dev/null ||
+        { echo "xrDriver exited; see ~/.local/state/xr_driver/driver.log" >&2; exit 1; }
+    grep -qx calibration_state=CALIBRATED /dev/shm/xr_driver_state 2>/dev/null && { ready=1; break; }
+done
+[[ $ready ]] || echo "warning: the driver did not report calibration within 30 s"
+hyprctl eval "hl.monitor({output='$output', mode='3840x1080@60', position='auto', scale=1})"
+sleep 2
+hyprctl monitors all | grep -A2 "^Monitor $output "
+
+# make this build the OpenXR runtime that apps find
+mkdir -p "$HOME/.config/openxr/1"
+ln -sfn "$monado/openxr_monado-dev.json" "$HOME/.config/openxr/1/active_runtime.json"
+
+# Monado's window has the class "openxr"; put it on the glasses once it appears,
+# which may be only when the first app connects
+(
+    while sleep 0.5; do
+        hyprctl clients | grep -q 'class: openxr$' || continue
+        hyprctl eval "hl.dispatch(hl.dsp.window.move({monitor='$output', window='class:openxr'}))"
+        hyprctl eval "hl.dispatch(hl.dsp.window.fullscreen({mode='fullscreen', action='set', window='class:openxr'}))"
+        break
+    done
+) >/dev/null &
+mover=$!
+
+# Monado's window draws nothing until an app connects, which Hyprland takes for
+# a hung program; no "not responding" popups while it runs
+anr=$(hyprctl getoption misc:enable_anr_dialog -j | grep -q '"bool": *true\|"int": *1' && echo true)
+hyprctl eval "hl.config({misc={enable_anr_dialog=false}})" >/dev/null
+
+# Intel by default. --nvidia renders on the GPU the glasses are wired to; its
+# compute queue cannot present to a window, hence COMPUTE=0.
+gpu=()
+intel=/usr/share/vulkan/icd.d/intel_icd.x86_64.json
+[[ -e $intel ]] && gpu=(VK_DRIVER_FILES=$intel)
+[[ $nvidia ]] && gpu=(VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.x86_64.json XRT_COMPOSITOR_COMPUTE=0)
+# SCALE: render size per eye, in percent of the panel (Monado's default is 140)
+env ${gpu[@]+"${gpu[@]}"} VITURE_IPD_MM="$(cat "$HOME/.config/viture-vr-ipd" 2>/dev/null || echo 45)" XRT_COMPOSITOR_SCALE_PERCENTAGE="${SCALE:-100}" \
+    VITURE_ENABLE=1 XRT_COMPOSITOR_FORCE_WAYLAND=1 "$monado/src/xrt/targets/service/monado-service"
+kill $mover 2>/dev/null

@@ -1,0 +1,81 @@
+# viture-hypr-xr
+
+VITURE XR glasses on Hyprland: virtual desktop screens, WebXR in the browser,
+YouTube VR and local VR video.
+
+**Tested on one machine only:** VITURE Luma Pro, Fedora 45, Hyprland with the
+Lua config, Intel UHD + NVIDIA GTX 1650 Ti (driver 620.85.02). Other VITURE
+models, AMD graphics and other distributions are untested. Other brands will
+not work as is: the 3D switching uses VITURE's SDK, and the Monado driver has
+the Luma Pro's field of view built in.
+
+## What it sets up
+
+| Part | Source | What this repo adds |
+|---|---|---|
+| Virtual screens | [Refract](https://github.com/parheliatech/refract) | Hyprland support, laptop-camera screen lock, VR menu entry |
+| OpenXR headset | [Monado](https://monado.freedesktop.org) | a driver for the glasses |
+| Head tracking | [XRLinuxDriver](https://github.com/wheaney/XRLinuxDriver) | config |
+| Browser | official Chromium snapshot (pinned) | launcher and NVIDIA workarounds |
+| YouTube VR | [video2webxr](https://github.com/phit/video2webxr) | built from source |
+| Video files | [xrdome](https://github.com/SDNick484/xrdome) | accepts the tracker's packets |
+
+Nothing third-party is stored here: `install.sh` downloads it.
+
+## Install
+
+Build tools and libraries (Fedora; this list has not been tried on a clean system):
+
+    sudo dnf builddep monado
+    sudo dnf install git curl unzip cmake ninja-build meson nodejs npm openxr-devel \
+        mpv-devel sdl2-compat-devel libepoxy-devel libcmocka-devel libglvnd-devel \
+        python3-gobject gtk4 gstreamer1-plugins-good pipewire-gstreamer libnotify kitty
+
+    ./install.sh
+
+Using the VITURE SDK, which Refract's installer downloads, means accepting
+[VITURE's licence](https://www.viture.com/viture-sdk-license-agreement).
+
+## After installing
+
+1. USB access: `sudo ~/.local/share/viture-xr/refract/tools/install-udev-rule.sh`
+2. Add to your `hyprland.lua`:
+   `dofile(os.getenv("HOME") .. "/.config/hypr/viture.lua")`
+3. Screen sharing without a picker: `~/.local/share/viture-xr/refract/tools/hypr-setup.sh`
+4. Make sure `~/.local/bin` is on your `PATH`, then log out and back in.
+
+## Use
+
+- **Virtual screens:** plug in the glasses; Refract starts by itself.
+- **WebXR:** `monado-viture`, then in another terminal `chromium-xr URL`.
+  Ctrl+C in the first stops VR and brings Refract back.
+- **YouTube VR:** same, then click the cardboard icon in the video player.
+- **Video files:** `xrdome-luma FILE` (Shift+R recenters).
+- **From Refract's menu:** Global Settings, "VR browser", twice. It logs out,
+  and your next login starts VR on the NVIDIA GPU.
+
+Keys: Super+Ctrl+Space recenter, Super+Ctrl+minus / equals less / more depth.
+
+## NVIDIA laptops
+
+On Intel graphics VR ran at about 20-25 fps here. For 60 fps the desktop itself
+has to run on the NVIDIA GPU: `vr-gpu on`, log out and in, then add `--nvidia`
+to both commands. It lasts for one login.
+
+`chromium-xr --nvidia` preloads an NVIDIA library that Chromium's XR sandbox
+would otherwise refuse to open. The sandbox stays on. A driver or browser
+update may break this; `chromium-xr-trace` (needs `strace`) records what fails.
+
+## Notes
+
+- The pinned Chromium does not update itself. Use it for VR only, not daily
+  browsing.
+- Uninstall: delete `~/.local/share/viture-xr`, the scripts from `bin/` in
+  `~/.local/bin`, `~/.config/hypr/viture.lua` and its `dofile` line, and
+  `refract-autostart.service` in `~/.config/systemd/user`.
+
+## Licences
+
+This repository is MIT. The patches follow the project they modify (Refract:
+MIT, (c) Parhelia Technology; Monado: BSL-1.0; xrdome: GPL-2.0).
+Downloaded software keeps its own licence.

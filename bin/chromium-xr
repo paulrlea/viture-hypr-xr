@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Official Chromium snapshot with WebXR (Fedora's build has no OpenXR). Run
+# monado-viture first. It has its own profile and does not update itself.
+# --nvidia: render on the NVIDIA GPU; must match how monado-viture was started
+gpu=()
+if [[ $1 == --nvidia ]]; then
+    shift
+    export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia \
+        __VK_LAYER_NV_optimus=NVIDIA_only VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.x86_64.json
+    # Wayland only: NVIDIA cannot draw into X11's buffers, which gave black frames.
+    # Expected to work only when Hyprland itself composites on the NVIDIA GPU.
+    gpu=(--ozone-platform=wayland --use-angle=vulkan)
+    # The XR sandbox refuses to open this driver library, so VR fails with
+    # VK_ERROR_INCOMPATIBLE_DRIVER. Loading it before the sandbox closes avoids
+    # that. The X11 connection is refused in there too, and is not needed.
+    eglcore=(/usr/lib64/libnvidia-eglcore.so.*)
+    export LD_PRELOAD="${eglcore[0]##*/}${LD_PRELOAD:+:$LD_PRELOAD}"
+    unset DISPLAY
+fi
+# video2webxr gives videos on web pages a VR mode (built from source by install.sh)
+vx=${VITURE_XR_HOME:-$HOME/.local/share/viture-xr}
+ext=$vx/video2webxr
+[[ -d $ext ]] && gpu+=(--load-extension="$ext")
+exec "$vx/chromium/chrome-linux/chrome" --enable-features=OpenXR "${gpu[@]}" \
+    --user-data-dir="$HOME/.local/share/chromium-xr" "$@"

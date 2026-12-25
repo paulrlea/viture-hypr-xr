@@ -1,0 +1,400 @@
+diff --git a/src/xrt/compositor/main/comp_settings.c b/src/xrt/compositor/main/comp_settings.c
+index 85b816713..2b0d0c05c 100644
+--- a/src/xrt/compositor/main/comp_settings.c
++++ b/src/xrt/compositor/main/comp_settings.c
+@@ -204,9 +204,8 @@ comp_settings_init(struct comp_settings *s, struct xrt_device *xdev)
+ 	if (debug_get_bool_option_force_wayland()) {
+ 		s->target_identifier = "wayland";
+ 
+-		// HMD screen tends to be much larger then monitors.
+-		s->preferred.width /= 2;
+-		s->preferred.height /= 2;
++		// Full size: the window is made fullscreen on the glasses, and a
++		// half-size buffer would fill only their top left quarter.
+ 	}
+ 
+ 	if (debug_get_bool_option_force_debug_image()) {
+diff --git a/src/xrt/drivers/CMakeLists.txt b/src/xrt/drivers/CMakeLists.txt
+index 5ab60b07d..c3cc5e534 100644
+--- a/src/xrt/drivers/CMakeLists.txt
++++ b/src/xrt/drivers/CMakeLists.txt
+@@ -76,6 +76,7 @@ if(XRT_BUILD_DRIVER_SIMULATED)
+ 	add_library(
+ 		drv_simulated STATIC simulated/simulated_controller.c simulated/simulated_hmd.c
+ 				     simulated/simulated_interface.h simulated/simulated_prober.c
++				     viture_udp/viture_udp.h viture_udp/viture_udp_hmd.c
+ 		)
+ 	target_link_libraries(drv_simulated PRIVATE xrt-interfaces aux_util)
+ 	list(APPEND ENABLED_HEADSET_DRIVERS simulated)
+diff --git a/src/xrt/drivers/viture_udp/viture_udp.h b/src/xrt/drivers/viture_udp/viture_udp.h
+new file mode 100644
+index 000000000..e4ecde948
+--- /dev/null
++++ b/src/xrt/drivers/viture_udp/viture_udp.h
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  VITURE glasses as a side-by-side HMD, head pose from XRLinuxDriver.
++ * @ingroup drv_viture_udp
++ */
++#pragma once
++
++struct xrt_device;
++
++struct xrt_device *
++viture_udp_hmd_create(void);
+diff --git a/src/xrt/drivers/viture_udp/viture_udp_hmd.c b/src/xrt/drivers/viture_udp/viture_udp_hmd.c
+new file mode 100644
+index 000000000..f48cc4a57
+--- /dev/null
++++ b/src/xrt/drivers/viture_udp/viture_udp_hmd.c
+@@ -0,0 +1,236 @@
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  VITURE glasses as a side-by-side HMD, head pose from XRLinuxDriver.
++ *
++ * XRLinuxDriver (external_mode=opentrack) sends x, y, z, yaw, pitch, roll as
++ * little-endian doubles over UDP, angles in degrees. Rotation only (3DoF).
++ * The display must already be in 3840x1080 side-by-side mode.
++ *
++ * @ingroup drv_viture_udp
++ */
++
++#include "viture_udp.h"
++
++#include "math/m_api.h"
++#include "math/m_mathinclude.h" // IWYU pragma: keep
++#include "math/m_relation_history.h"
++#include "os/os_threading.h"
++#include "os/os_time.h"
++#include "util/u_debug.h"
++#include "util/u_device.h"
++#include "util/u_distortion_mesh.h"
++#include "util/u_logging.h"
++#include "util/u_time.h"
++
++#include <arpa/inet.h>
++#include <math.h>
++#include <netinet/in.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <unistd.h>
++
++DEBUG_GET_ONCE_NUM_OPTION(viture_port, "VITURE_UDP_PORT", 4242)
++//! Distance between the two virtual eyes in millimetres; 0 turns depth off.
++DEBUG_GET_ONCE_NUM_OPTION(viture_ipd, "VITURE_IPD_MM", 45)
++
++struct viture_hmd
++{
++	struct xrt_device base;
++	struct m_relation_history *history;
++	struct os_thread_helper thread;
++	int fd;
++	//! Pose taken as "level and straight ahead": the first one, then whatever
++	//! the wearer faces when a "recenter" datagram arrives.
++	struct xrt_quat reference;
++	bool have_reference;
++	//! Eye separation in millimetres, changed by "ipd NN" datagrams.
++	volatile int ipd_mm;
++};
++
++static inline struct viture_hmd *
++viture_hmd(struct xrt_device *xdev)
++{
++	return (struct viture_hmd *)xdev;
++}
++
++static struct xrt_quat
++to_quat(double yaw, double pitch, double roll)
++{
++	const struct xrt_vec3 x = {1, 0, 0}, y = {0, 1, 0}, z = {0, 0, 1};
++	struct xrt_quat qy, qx, qz, q;
++	math_quat_from_angle_vector((float)(yaw * M_PI / 180.0), &y, &qy);
++	math_quat_from_angle_vector((float)(-pitch * M_PI / 180.0), &x, &qx);
++	math_quat_from_angle_vector((float)(-roll * M_PI / 180.0), &z, &qz);
++	math_quat_rotate(&qy, &qx, &q);
++	math_quat_rotate(&q, &qz, &q);
++	math_quat_normalize(&q);
++	return q;
++}
++
++static void
++push_pose(struct viture_hmd *hmd, struct xrt_quat q)
++{
++	struct xrt_space_relation rel = XRT_SPACE_RELATION_ZERO;
++	rel.relation_flags = (enum xrt_space_relation_flags)(
++	    XRT_SPACE_RELATION_ORIENTATION_VALID_BIT | XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT |
++	    XRT_SPACE_RELATION_POSITION_VALID_BIT);
++	rel.pose.orientation = q;
++	rel.pose.position = (struct xrt_vec3){0.0f, 1.6f, 0.0f}; // nominal height
++	m_relation_history_push(hmd->history, &rel, os_monotonic_get_ns());
++}
++
++static void *
++viture_thread(void *ptr)
++{
++	struct viture_hmd *hmd = (struct viture_hmd *)ptr;
++
++	while (os_thread_helper_is_running(&hmd->thread)) {
++		uint8_t buf[64];
++		ssize_t n = recv(hmd->fd, buf, sizeof(buf), 0);
++		if (n == 8 && memcmp(buf, "recenter", 8) == 0) {
++			hmd->have_reference = false;
++			continue;
++		}
++		if (n > 4 && n < 12 && memcmp(buf, "ipd ", 4) == 0) {
++			buf[n] = 0;
++			int mm = atoi((const char *)buf + 4);
++			if (mm >= 0 && mm <= 80) {
++				hmd->ipd_mm = mm;
++			}
++			continue;
++		}
++		// 48 bytes, or 52 with a trailing frame number.
++		if (n != 48 && n != 52) {
++			continue;
++		}
++		double d[6];
++		memcpy(d, buf, sizeof(d));
++		if (!isfinite(d[3]) || !isfinite(d[4]) || !isfinite(d[5])) {
++			continue;
++		}
++		struct xrt_quat raw = to_quat(d[3], d[4], d[5]), view;
++		if (!hmd->have_reference) {
++			hmd->reference = raw;
++			hmd->have_reference = true;
++		}
++		math_quat_unrotate(&hmd->reference, &raw, &view); // reference^-1 * raw
++		math_quat_normalize(&view);
++		push_pose(hmd, view);
++	}
++	return NULL;
++}
++
++static void
++viture_destroy(struct xrt_device *xdev)
++{
++	struct viture_hmd *hmd = viture_hmd(xdev);
++
++	os_thread_helper_destroy(&hmd->thread); // recv times out, so this returns
++	if (hmd->fd >= 0) {
++		close(hmd->fd);
++	}
++	m_relation_history_destroy(&hmd->history);
++	u_device_free(&hmd->base);
++}
++
++static xrt_result_t
++viture_get_tracked_pose(struct xrt_device *xdev,
++                        enum xrt_input_name name,
++                        int64_t at_timestamp_ns,
++                        struct xrt_space_relation *out_relation)
++{
++	if (name != XRT_INPUT_GENERIC_HEAD_POSE) {
++		return XRT_ERROR_POSE_NOT_SUPPORTED;
++	}
++	struct xrt_space_relation rel = XRT_SPACE_RELATION_ZERO;
++	m_relation_history_get(viture_hmd(xdev)->history, at_timestamp_ns, &rel);
++	*out_relation = rel;
++	return XRT_SUCCESS;
++}
++
++static xrt_result_t
++viture_get_view_poses(struct xrt_device *xdev,
++                      const struct xrt_vec3 *default_eye_relation,
++                      int64_t at_timestamp_ns,
++                      enum xrt_view_type view_type,
++                      uint32_t view_count,
++                      struct xrt_space_relation *out_head_relation,
++                      struct xrt_fov *out_fovs,
++                      struct xrt_pose *out_poses)
++{
++	// Ours, not the system default, so that it can be tuned while running.
++	const struct xrt_vec3 eyes = {(float)viture_hmd(xdev)->ipd_mm / 1000.0f, 0.0f, 0.0f};
++	return u_device_get_view_poses(xdev, &eyes, at_timestamp_ns, view_type, view_count, out_head_relation,
++	                               out_fovs, out_poses);
++}
++
++static bool
++viture_open_socket(struct viture_hmd *hmd)
++{
++	hmd->fd = socket(AF_INET, SOCK_DGRAM, 0);
++	if (hmd->fd < 0) {
++		return false;
++	}
++	struct timeval timeout = {.tv_usec = 100 * 1000};
++	setsockopt(hmd->fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
++	struct sockaddr_in addr = {
++	    .sin_family = AF_INET,
++	    .sin_port = htons((uint16_t)debug_get_num_option_viture_port()),
++	    .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
++	};
++	return bind(hmd->fd, (struct sockaddr *)&addr, sizeof(addr)) == 0;
++}
++
++struct xrt_device *
++viture_udp_hmd_create(void)
++{
++	enum u_device_alloc_flags flags =
++	    (enum u_device_alloc_flags)(U_DEVICE_ALLOC_HMD | U_DEVICE_ALLOC_TRACKING_NONE);
++	struct viture_hmd *hmd = U_DEVICE_ALLOCATE(struct viture_hmd, flags, 1, 0);
++
++	hmd->base.hmd->blend_modes[0] = XRT_BLEND_MODE_OPAQUE;
++	hmd->base.hmd->blend_mode_count = 1;
++	hmd->base.update_inputs = u_device_noop_update_inputs;
++	hmd->base.get_tracked_pose = viture_get_tracked_pose;
++	hmd->base.get_view_poses = viture_get_view_poses;
++	hmd->ipd_mm = (int)debug_get_num_option_viture_ipd();
++	hmd->base.destroy = viture_destroy;
++	hmd->base.name = XRT_DEVICE_GENERIC_HMD;
++	hmd->base.device_type = XRT_DEVICE_TYPE_HMD;
++	hmd->base.inputs[0].name = XRT_INPUT_GENERIC_HEAD_POSE;
++	hmd->base.supported.orientation_tracking = true;
++	snprintf(hmd->base.str, XRT_DEVICE_NAME_LEN, "VITURE Luma Pro (XRLinuxDriver)");
++	snprintf(hmd->base.serial, XRT_DEVICE_NAME_LEN, "viture-udp");
++	hmd->base.tracking_origin->type = XRT_TRACKING_TYPE_OTHER;
++
++	hmd->fd = -1;
++	m_relation_history_create(&hmd->history);
++	os_thread_helper_init(&hmd->thread);
++
++	// 52 degree diagonal on a 16:9 panel per eye, no lens distortion.
++	const double h = 46.1 * M_PI / 180.0, v = 26.9 * M_PI / 180.0;
++	hmd->base.hmd->screens[0].nominal_frame_interval_ns = time_s_to_ns(1.0 / 60.0);
++	hmd->base.hmd->screens[0].w_pixels = 3840;
++	hmd->base.hmd->screens[0].h_pixels = 1080;
++	for (int eye = 0; eye < 2; eye++) {
++		hmd->base.hmd->distortion.fov[eye] = (struct xrt_fov){-h / 2, h / 2, v / 2, -v / 2};
++		hmd->base.hmd->views[eye].display.w_pixels = 1920;
++		hmd->base.hmd->views[eye].display.h_pixels = 1080;
++		hmd->base.hmd->views[eye].viewport.x_pixels = eye * 1920;
++		hmd->base.hmd->views[eye].viewport.w_pixels = 1920;
++		hmd->base.hmd->views[eye].viewport.h_pixels = 1080;
++		hmd->base.hmd->views[eye].rot = u_device_rotation_ident;
++	}
++	u_distortion_mesh_set_none(&hmd->base);
++
++	push_pose(hmd, (struct xrt_quat)XRT_QUAT_IDENTITY);
++	if (!viture_open_socket(hmd) || os_thread_helper_start(&hmd->thread, viture_thread, hmd) != 0) {
++		U_LOG_E("viture_udp: cannot listen for head tracking (is xrdome running?)");
++		viture_destroy(&hmd->base);
++		return NULL;
++	}
++	return &hmd->base;
++}
+diff --git a/src/xrt/targets/common/CMakeLists.txt b/src/xrt/targets/common/CMakeLists.txt
+index 4269c9619..b758758a9 100644
+--- a/src/xrt/targets/common/CMakeLists.txt
++++ b/src/xrt/targets/common/CMakeLists.txt
+@@ -57,7 +57,7 @@ if(XRT_BUILD_DRIVER_STEAMVR_LIGHTHOUSE)
+ endif()
+ 
+ if(XRT_BUILD_DRIVER_SIMULATED)
+-	target_sources(target_lists PRIVATE target_builder_simulated.c)
++	target_sources(target_lists PRIVATE target_builder_simulated.c target_builder_viture_udp.c)
+ endif()
+ 
+ if(XRT_BUILD_DRIVER_SIMULAVR)
+diff --git a/src/xrt/targets/common/target_builder_interface.h b/src/xrt/targets/common/target_builder_interface.h
+index e36c1dd01..8d1471375 100644
+--- a/src/xrt/targets/common/target_builder_interface.h
++++ b/src/xrt/targets/common/target_builder_interface.h
+@@ -164,6 +164,10 @@ t_builder_rgb_tracking_create(void);
+  */
+ struct xrt_builder *
+ t_builder_simulated_create(void);
++
++//! VITURE glasses through XRLinuxDriver, enabled with VITURE_ENABLE=1.
++struct xrt_builder *
++t_builder_viture_udp_create(void);
+ #endif
+ 
+ 
+diff --git a/src/xrt/targets/common/target_builder_viture_udp.c b/src/xrt/targets/common/target_builder_viture_udp.c
+new file mode 100644
+index 000000000..bdf720736
+--- /dev/null
++++ b/src/xrt/targets/common/target_builder_viture_udp.c
+@@ -0,0 +1,66 @@
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Builder for VITURE glasses tracked by XRLinuxDriver.
++ * @ingroup xrt_iface
++ */
++
++#include "util/u_debug.h"
++#include "util/u_misc.h"
++
++#include "target_builder_helpers.h"
++#include "target_builder_interface.h"
++
++#include "viture_udp/viture_udp.h"
++
++DEBUG_GET_ONCE_BOOL_OPTION(viture_enabled, "VITURE_ENABLE", false)
++
++static const char *driver_list[] = {"viture_udp"};
++
++static xrt_result_t
++viture_estimate_system(struct xrt_builder *xb, cJSON *config, struct xrt_prober *xp, struct xrt_builder_estimate *est)
++{
++	est->certain.head = true;
++	est->priority = -10;
++	return XRT_SUCCESS;
++}
++
++static xrt_result_t
++viture_open_system_impl(struct xrt_builder *xb,
++                        cJSON *config,
++                        struct xrt_prober *xp,
++                        struct xrt_tracking_origin *origin,
++                        struct xrt_system_devices *xsysd,
++                        struct xrt_frame_context *xfctx,
++                        struct t_builder_options *tbo)
++{
++	struct xrt_device *head = viture_udp_hmd_create();
++	if (head == NULL) {
++		return XRT_ERROR_DEVICE_CREATION_FAILED;
++	}
++	xsysd->static_xdevs[xsysd->static_xdev_count++] = head;
++	tbo->head = head;
++	return XRT_SUCCESS;
++}
++
++static void
++viture_destroy_builder(struct xrt_builder *xb)
++{
++	free(xb);
++}
++
++struct xrt_builder *
++t_builder_viture_udp_create(void)
++{
++	struct t_builder *ub = U_TYPED_CALLOC(struct t_builder);
++	ub->base.estimate_system = viture_estimate_system;
++	ub->base.open_system = t_builder_open_system_static_roles;
++	ub->base.destroy = viture_destroy_builder;
++	ub->base.identifier = "viture_udp";
++	ub->base.name = "VITURE glasses (XRLinuxDriver)";
++	ub->base.driver_identifiers = driver_list;
++	ub->base.driver_identifier_count = ARRAY_SIZE(driver_list);
++	ub->base.exclude_from_automatic_discovery = !debug_get_bool_option_viture_enabled();
++	ub->open_system_static_roles = viture_open_system_impl;
++	return &ub->base;
++}
+diff --git a/src/xrt/targets/common/target_lists.c b/src/xrt/targets/common/target_lists.c
+index 78efb9b3b..286f02480 100644
+--- a/src/xrt/targets/common/target_lists.c
++++ b/src/xrt/targets/common/target_lists.c
+@@ -121,6 +121,7 @@ xrt_builder_create_func_t target_builder_list[] = {
+ #endif // T_BUILDER_REMOTE
+ 
+ #ifdef T_BUILDER_SIMULATED // High up to override any real hardware.
++    t_builder_viture_udp_create, // only used with VITURE_ENABLE=1
+     t_builder_simulated_create,
+ #endif // T_BUILDER_SIMULATED
+ 

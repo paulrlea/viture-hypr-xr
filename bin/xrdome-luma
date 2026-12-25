@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Play a file with xrdome on the VITURE Luma Pro. Stops Refract (the glasses
+# take only one program at a time) and starts it again afterwards.
+# usage: xrdome-luma FILE [xrdome options]
+vx=${VITURE_XR_HOME:-$HOME/.local/share/viture-xr}
+player=$vx/xrdome/build/xrdome
+drv=$vx/xrdriver
+refract=$vx/refract
+# the vendor SDK's switch: tools/viture-hw.py reported OK but the display stayed 2D
+hw=("$refract/.venv/bin/python" "$refract/tools/viture-ctl.py")
+
+[[ $# -ge 1 ]] || { echo "usage: xrdome-luma FILE [options]" >&2; exit 2; }
+[[ -x $player ]] || { echo "xrdome is not built yet: $player" >&2; exit 1; }
+pgrep -x xrDriver >/dev/null && { echo "xrDriver is already running; stop it first" >&2; exit 1; }
+
+running() { pgrep -f 'python -m refract( |$)' >/dev/null; }
+had_refract= driver= sbs=
+watcher=$(pgrep -f 'glasses-autostart\.sh')
+
+cleanup() {
+    if [[ $driver ]]; then kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null; fi
+    # drop the forced 3840x1080: left in place, Hyprland keeps trying it after
+    # the glasses are back in 2D, and the screen stays black
+    [[ $output ]] && hyprctl eval "hl.monitor({output='$output', mode='preferred', position='auto', scale=1})" >/dev/null
+    [[ $sbs ]] && timeout 20 "${hw[@]}" 3d off >/dev/null && sleep 6
+    [[ $had_refract ]] && systemd-run --user --collect --quiet --unit=refract-auto \
+        "$HOME/.local/bin/refract" --preset laptop
+    [[ $watcher ]] && kill -CONT $watcher 2>/dev/null
+}
+trap cleanup EXIT
+log=$HOME/.local/state/xrdome-luma.log
+mkdir -p "${log%/*}"
+exec > >(tee "$log") 2>&1
+trap 'exit 130' INT TERM HUP
+
+# pause the replug watcher so it does not restart Refract under us
+[[ $watcher ]] && kill -STOP $watcher
+if running; then
+    had_refract=1
+    systemctl --user stop refract-auto 2>/dev/null
+    pkill -TERM -f 'python -m refract( |$)'
+    for _ in $(seq 20); do running || break; sleep 1; done
+    running && { echo "Refract did not quit" >&2; exit 1; }
+fi
+
+# does the glasses' display offer the side-by-side mode yet?
+wide() { grep -qx 3840x1080 /sys/class/drm/card*-DP-*/modes 2>/dev/null; }
+# a switch sent while Refract's own switch back to 2D is settling gets lost
+[[ $had_refract ]] && sleep 6
+sbs=1
+wide || timeout 20 "${hw[@]}" 3d on
+for _ in $(seq 10); do wide && break; sleep 1; done
+if ! wide; then
+    echo "switch the glasses to 3D with the button on them (waiting 30 s)"
+    notify-send xrdome "Switch the glasses to 3D with the button on them" 2>/dev/null
+    for _ in $(seq 30); do wide && break; sleep 1; done
+    wide || { echo "the glasses did not switch to 3D" >&2; exit 1; }
+fi
+sleep 2
+output=$(hyprctl monitors all -j | python3 -I -c 'import json,sys
+print(next((m["name"] for m in json.load(sys.stdin) if m["model"]=="VITURE"), ""))')
+[[ $output ]] || { echo "no VITURE display found" >&2; exit 1; }
+hyprctl eval "hl.monitor({output='$output', mode='3840x1080@60', position='auto', scale=1})" >/dev/null
+sleep 2
+
+export SDL_VIDEODRIVER=x11   # Hyprland sets wayland; xrdome needs XWayland
+rm -f /dev/shm/xr_driver_state   # a leftover file would look calibrated already
+LD_LIBRARY_PATH=$drv/xr_driver_lib "$drv/xr_driver/bin/xrDriver" >/dev/null 2>&1 &
+driver=$!
+echo "waiting for head tracking to calibrate; keep your head still"
+ready=
+for _ in $(seq 30); do
+    sleep 1
+    kill -0 "$driver" 2>/dev/null ||
+        { echo "xrDriver exited; see ~/.local/state/xr_driver/driver.log" >&2; exit 1; }
+    grep -qx calibration_state=CALIBRATED /dev/shm/xr_driver_state 2>/dev/null && { ready=1; break; }
+done
+[[ $ready ]] || echo "warning: the driver did not report calibration within 30 s"
+hyprctl eval "hl.monitor({output='$output', mode='3840x1080@60', position='auto', scale=1})"
+sleep 2
+hyprctl monitors all | grep -A2 "^Monitor $output "
+
+# Hyprland tiles XWayland windows on the focused monitor, ignoring xrdome's
+# fullscreen request, so move the window to the glasses once it appears
+(
+    for _ in $(seq 50); do
+        sleep 0.2
+        hyprctl clients | grep -q 'class: xrdome$' || continue
+        hyprctl eval "hl.dispatch(hl.dsp.window.move({monitor='$output', window='class:xrdome'}))"
+        hyprctl eval "hl.dispatch(hl.dsp.window.fullscreen({mode='fullscreen', action='set', window='class:xrdome'}))"
+        break
+    done
+) >/dev/null &
+"$player" --device luma-pro --output "$output" --sbs-switch off "$@"

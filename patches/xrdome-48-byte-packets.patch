@@ -1,0 +1,43 @@
+diff --git a/src/pose/opentrack_packet.c b/src/pose/opentrack_packet.c
+index 57f2080..03b61f0 100644
+--- a/src/pose/opentrack_packet.c
++++ b/src/pose/opentrack_packet.c
+@@ -14,7 +14,7 @@ static uint64_t load_le64(const uint8_t *p)
+ 
+ int xrd_opentrack_parse(const uint8_t *buf, size_t len, double out[6], uint32_t *frame)
+ {
+-    if (!buf || len != XRD_OT_PACKET_SIZE)
++    if (!buf || (len != XRD_OT_PACKET_SIZE && len != XRD_OT_POSE_SIZE))
+         return -1;
+ 
+     double d[6];
+@@ -25,8 +25,10 @@ int xrd_opentrack_parse(const uint8_t *buf, size_t len, double out[6], uint32_t
+             return -1;
+     }
+     memcpy(out, d, sizeof d);
+-    if (frame) {
+-        const uint8_t *p = buf + 48;
++    if (frame && len == XRD_OT_POSE_SIZE)
++        *frame = 0;
++    else if (frame) {
++        const uint8_t *p = buf + XRD_OT_POSE_SIZE;
+         *frame = (uint32_t)p[0] | (uint32_t)p[1] << 8 |
+                  (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+     }
+diff --git a/src/pose/opentrack_packet.h b/src/pose/opentrack_packet.h
+index c83ed79..ffd0e9b 100644
+--- a/src/pose/opentrack_packet.h
++++ b/src/pose/opentrack_packet.h
+@@ -7,9 +7,11 @@
+ /* Little-endian, packed: 6 IEEE doubles (x, y, z, yaw, pitch, roll) then a
+  * uint32 frame number. */
+ #define XRD_OT_PACKET_SIZE 52
++/* XRLinuxDriver 2.12.2 sends only the 6 doubles, with no frame number. */
++#define XRD_OT_POSE_SIZE 48
+ 
+ /* out = x,y,z,yaw,pitch,roll. frame may be NULL. Returns 0, or -1 if
+- * len != 52 or any double is non-finite (out and frame untouched). */
++ * len is neither 48 nor 52, or any double is non-finite (out and frame untouched). */
+ int xrd_opentrack_parse(const uint8_t *buf, size_t len, double out[6], uint32_t *frame);
+ 
+ #endif

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Record which files Chromium tries to open while starting VR, sandbox on.
+# Needs strace. Start monado-viture --nvidia first, click Enter VR once, close.
+out=$HOME/.local/state/chromium-xr.strace
+exec strace -f -s 200 -o "$out" -e 'trace=!futex,clock_gettime,epoll_wait,epoll_pwait,poll,ppoll,sched_yield,read,write,rt_sigprocmask,gettid,madvise' \
+    "$HOME/.local/bin/chromium-xr" --nvidia --user-data-dir="$(mktemp -d)" --enable-logging=stderr --vmodule='*openxr*=1' \
+    https://immersive-web.github.io/webxr-samples/immersive-vr-session.html >"$HOME/.local/state/chromium-xr.log" 2>&1
