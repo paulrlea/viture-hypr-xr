@@ -56,6 +56,19 @@ Using the VITURE SDK, which Refract's installer downloads, means accepting
 
 Keys: Super+Ctrl+Space recenter, Super+Ctrl+minus / equals less / more depth.
 
+## Laptop lock
+
+Refract keeps its screens centred on the laptop, which it finds with the glasses
+camera. If the laptop has a Windows Hello infrared camera, its emitter is
+blinked as a beacon, so windows and other screens are not mistaken for it. This
+was tuned on one ThinkPad; other laptops may need `UNIT` in
+`refract/core/beacon.py` and the `BEACON_` values in `tools/laptop-lock.py`
+changed. Without a beacon it looks for a bright, screen-shaped area.
+
+The webcam light stays on while the beacon runs. The beacon stops while another
+program uses the webcam. To turn it off, set `"laptop_beacon": false` under
+`"global"` in Refract's `config.json`.
+
 ## NVIDIA laptops
 
 On Intel graphics VR ran at about 20-25 fps here. For 60 fps the desktop itself

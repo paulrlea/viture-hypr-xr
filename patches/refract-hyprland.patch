@@ -1,5 +1,5 @@
 diff --git a/refract/__main__.py b/refract/__main__.py
-index 0b00855..9025122 100644
+index 0b00855..1a7842d 100644
 --- a/refract/__main__.py
 +++ b/refract/__main__.py
 @@ -7,6 +7,9 @@ has to happen before the window is sized against it.
@@ -12,18 +12,19 @@ index 0b00855..9025122 100644
  import sys
  
  import numpy as np
-@@ -26,6 +29,19 @@ def parse_sim(spec):
+@@ -26,6 +29,20 @@ def parse_sim(spec):
      return (ry @ rx @ rz).astype("f4")
  
  
-+def start_laptop_lock():
++def start_laptop_lock(use_beacon=True):
 +    """Run tools/laptop-lock.py --watch alongside us; the process, or None."""
 +    tool = os.path.join(os.path.dirname(__file__), "..", "tools",
 +                        "laptop-lock.py")
 +    if not os.path.exists(tool):          # packaged builds ship without tools
 +        return None
 +    try:
-+        return subprocess.Popen([sys.executable, tool, "--watch"])
++        return subprocess.Popen([sys.executable, tool, "--watch"]
++                                + ([] if use_beacon else ["--no-beacon"]))
 +    except OSError as e:
 +        print("  laptop lock  : could not start: %s" % e)
 +        return None
@@ -32,7 +33,7 @@ index 0b00855..9025122 100644
  def main(argv=None):
      ap = argparse.ArgumentParser(
          prog="refract",
-@@ -43,7 +59,9 @@ def main(argv=None):
+@@ -43,7 +60,9 @@ def main(argv=None):
      ap.add_argument("--monitor", default=None,
                      help="glasses output connector, e.g. DP-2 -- "
                           "auto-detected by EDID if omitted")
@@ -43,7 +44,7 @@ index 0b00855..9025122 100644
      ap.add_argument("--ipd", type=float, default=0.063)
      ap.add_argument("--no-imu", action="store_true")
      ap.add_argument("--allow-second", action="store_true",
-@@ -74,6 +92,8 @@ def main(argv=None):
+@@ -74,6 +93,8 @@ def main(argv=None):
      ap.add_argument("--recenter-after", type=float, default=4.0)
      ap.add_argument("--platform", choices=["x11", "wayland", "any"],
                      default="any")
@@ -52,7 +53,7 @@ index 0b00855..9025122 100644
      ap.add_argument("--hud", action="store_true",
                      help="open the HUD at boot (for capture verification)")
      ap.add_argument("--capture", metavar="FILE",
-@@ -112,6 +132,11 @@ def main(argv=None):
+@@ -112,6 +133,11 @@ def main(argv=None):
      backlight.recover_stale()
  
      cfg = config_mod.load()
@@ -64,7 +65,7 @@ index 0b00855..9025122 100644
  
      # IMU first: the SBS switch re-enumerates the display, so it has to
      # happen before the window is sized against it.
-@@ -198,7 +223,6 @@ def main(argv=None):
+@@ -198,7 +224,6 @@ def main(argv=None):
              # squeezed half-image; do not start into that. The firmware
              # refuses set_3d now and then until the cable is reseated.
              import shutil
@@ -72,17 +73,19 @@ index 0b00855..9025122 100644
              if shutil.which("notify-send"):
                  subprocess.run(["notify-send", "-i", "refract", "Refract",
                                  msg], check=False)
-@@ -222,7 +246,18 @@ def main(argv=None):
+@@ -222,7 +247,20 @@ def main(argv=None):
      app.launch(FirstScene())
      if a.hud:
          app.hud.show()
 -    app.run(capture=a.capture, capture_after=a.capture_after)
 +    # Keep the screens locked onto the laptop panel. "laptop_lock": false
-+    # under "global" in config.json turns it off.
++    # under "global" in config.json turns it off; "laptop_beacon": false only
++    # stops it blinking the laptop's infrared emitter.
 +    tracker = None
 +    if (head and not a.windowed and not a.capture and not a.test_card
 +            and cfg["global"].get("laptop_lock", True)):
-+        tracker = start_laptop_lock()
++        tracker = start_laptop_lock(
++            cfg["global"].get("laptop_beacon", True))
 +    try:
 +        app.run(capture=a.capture, capture_after=a.capture_after)
 +    finally:
@@ -92,6 +95,417 @@ index 0b00855..9025122 100644
      App.hard_exit(0)      # the vendor SDK's deinit hangs
  
  
+diff --git a/refract/core/beacon.py b/refract/core/beacon.py
+new file mode 100644
+index 0000000..d90a0fe
+--- /dev/null
++++ b/refract/core/beacon.py
+@@ -0,0 +1,405 @@
++"""The laptop's infrared emitter as a beacon for tools/laptop-lock.py.
++
++The emitter beside the webcam (made for face login) is lit on alternate frames
++of the 15 fps infrared camera, so it blinks at 7.5 Hz. The glasses camera sees
++that as a dot in the bezel above the screen. Nothing else in a room blinks at
++that rate, which tells the laptop from a window or somebody else's screen."""
++
++import ctypes
++import fcntl
++import glob
++import os
++import signal
++import subprocess
++import time
++from collections import deque
++
++import numpy as np
++
++BLINK_HZ = 7.5
++FRAMES = 18                 # 0.6 s at 30 fps: more than four blinks
++MIN_AMPLITUDE = 40.0        # of 255; about 90 at arm's length
++MIN_PURITY = 0.8            # share of the spot's change that is at BLINK_HZ
++CONTRAST = 35               # a dot against the bezel above and below it
++REACH = 5                   # pixels a dot may stray from its path per frame
++GAP_MIN, GAP_MAX = 5, 34    # pixels from the webcam's light to the emitter
++DARK = 100                  # the bezel is darker than this
++STRIP, STRIP_LIT = 20, 12   # pixels each side of a dot; how many may be lit
++MAX_DOTS = 60
++
++# The infrared camera's face authentication control (Microsoft's USB video
++# extension). Its value is: entries, streaming interface, mode.
++UNIT, SELECTOR, LENGTH = 14, 6, 9
++SET, GET, GET_MAX, GET_LEN = 0x01, 0x81, 0x83, 0x85
++MODE_ALTERNATE = 2
++
++
++class _Query(ctypes.Structure):
++    _fields_ = [("unit", ctypes.c_uint8), ("selector", ctypes.c_uint8),
++                ("query", ctypes.c_uint8), ("size", ctypes.c_uint16),
++                ("data", ctypes.c_void_p)]
++
++
++UVCIOC_CTRL_QUERY = (3 << 30 | ctypes.sizeof(_Query) << 16
++                     | ord("u") << 8 | 0x21)
++
++
++def _control(fd, query, size=LENGTH, data=b""):
++    buf = ctypes.create_string_buffer(bytes(data).ljust(size, b"\0"), size)
++    fcntl.ioctl(fd, UVCIOC_CTRL_QUERY,
++                _Query(UNIT, SELECTOR, query, size, ctypes.addressof(buf)))
++    return buf.raw
++
++
++def _usb_device(node):
++    """The USB device a /dev/videoN belongs to."""
++    path = os.path.realpath("/sys/class/video4linux/%s/device"
++                            % os.path.basename(node))
++    return os.path.dirname(path)
++
++
++def find_emitter():
++    """(infrared camera, [other cameras on the same USB device]), or None."""
++    nodes = sorted(glob.glob("/dev/video*"))
++    for node in nodes:
++        try:
++            fd = os.open(node, os.O_RDWR)
++        except OSError:
++            continue
++        try:
++            if (int.from_bytes(_control(fd, GET_LEN, 2), "little") == LENGTH
++                    and _control(fd, GET_MAX)[2] & MODE_ALTERNATE):
++                usb = _usb_device(node)
++                interface = os.path.realpath(
++                    "/sys/class/video4linux/%s/device" % os.path.basename(node))
++                return node, [
++                    n for n in nodes if _usb_device(n) == usb
++                    and os.path.realpath("/sys/class/video4linux/%s/device"
++                                         % os.path.basename(n)) != interface]
++        except OSError:
++            pass
++        finally:
++            os.close(fd)
++    return None
++
++
++def in_use(nodes, ignore=()):
++    """Has another of our user's processes got one of these files open?"""
++    ids = set()
++    for node in nodes:
++        try:
++            ids.add(os.stat(node).st_rdev)
++        except OSError:
++            pass
++    for pid in filter(str.isdigit, os.listdir("/proc")):
++        if int(pid) in ignore:
++            continue
++        try:
++            for fd in os.scandir("/proc/%s/fd" % pid):
++                # the link's text first: stat on every open file is slow
++                if (os.readlink(fd.path).startswith("/dev/video")
++                        and os.stat(fd.path).st_rdev in ids):
++                    return True
++        except OSError:
++            pass
++    return False
++
++
++def die_with_parent():
++    """In the child: do not hold the camera if we are killed outright."""
++    ctypes.CDLL(None).prctl(1, signal.SIGKILL)      # PR_SET_PDEATHSIG
++
++
++class Emitter:
++    """Keeps the emitter blinking, except while something else wants the
++    laptop's cameras: streaming both starves the webcam of USB bandwidth."""
++
++    CHECK_S = 1.0
++    RETRY_S = 10.0
++
++    def __init__(self):
++        self.found = find_emitter()
++        self.process = None
++        self.saved = None
++        self.since = None            # monotonic time it started blinking
++        self.busy = False           # another program has the cameras
++        self._next = 0.0
++
++    @property
++    def status(self):
++        """For the diagnostics page."""
++        if not self.found:
++            return "none"
++        return "blinking" if self.on else "yielded" if self.busy else "off"
++
++    @property
++    def on(self):
++        return self.process is not None
++
++    def tick(self, now=None):
++        """Call often. Starts, stops and restarts the emitter as needed."""
++        now = time.monotonic() if now is None else now
++        if not self.found or now < self._next:
++            return
++        self._next = now + self.CHECK_S
++        node, others = self.found
++        if self.process and self.process.poll() is not None:
++            self.stop()                             # unplugged, or refused
++            self._next = now + self.RETRY_S
++            return
++        ours = (os.getpid(), self.process.pid if self.process else -1)
++        self.busy = busy = in_use([node] + others, ignore=ours)
++        if busy and self.process:
++            self.stop()
++        elif not busy and not self.process:
++            self._start(node, now)
++
++    def _start(self, node, now):
++        try:
++            fd = os.open(node, os.O_RDWR)
++            try:
++                value = _control(fd, GET)
++                _control(fd, SET, data=value[:2] + bytes([MODE_ALTERNATE])
++                         + value[3:])
++                if self.saved is None:
++                    # still on means an earlier run was killed: 1 is off
++                    self.saved = value[:2] + b"\1" + value[3:] \
++                        if value[2] == MODE_ALTERNATE else value
++            finally:
++                os.close(fd)
++            # nobody needs the pictures: streaming is what lights the emitter
++            self.process = subprocess.Popen(
++                ["ffmpeg", "-loglevel", "quiet", "-nostdin", "-f", "v4l2",
++                 "-i", node, "-c", "copy", "-f", "null", "-"],
++                preexec_fn=die_with_parent)
++            self.since = now
++        except OSError:
++            self._next = now + self.RETRY_S
++
++    def stop(self):
++        if self.process:
++            self.process.kill()
++            self.process.wait()
++            self.process = self.since = None
++        if self.saved is not None:
++            try:
++                fd = os.open(self.found[0], os.O_RDWR)
++                try:
++                    _control(fd, SET, data=self.saved)
++                    self.saved = None
++                finally:
++                    os.close(fd)
++            except OSError:
++                pass
++
++
++def dots(gray):
++    """(x, y) of small bright spots on a long dark strip, as an (n, 2) array."""
++    m = STRIP
++    c = gray[m:-m, m:-m]
++    h, w = gray.shape
++
++    def at(dy, dx):
++        return gray[m + dy:h - m + dy, m + dx:w - m + dx]
++
++    # beside it may be the other dot, so one dark side is enough there
++    ground = np.maximum(np.maximum(at(-3, 0), at(3, 0)),
++                        np.minimum(at(0, -4), at(0, 4)))
++    ys, xs = np.nonzero((c > 90) & (ground < 90))
++    if not len(ys):
++        return np.empty((0, 2), int)
++    ys, xs = ys + m, xs + m
++    v = gray[ys, xs].astype(int)
++    near = np.stack([gray[ys + dy, xs + dx] for dy in (-1, 0, 1)
++                     for dx in (-1, 0, 1)])
++    keep = ((v >= near.max(axis=0)) & (v - gray[ys - 3, xs] > CONTRAST)
++            & (v - gray[ys + 3, xs] > CONTRAST))
++    xs, ys = xs[keep], ys[keep]
++    # the bezel is plain either side of the dots; most dots in a frame are text
++    if len(ys):
++        span = np.arange(-m, m + 1)
++        lit = (gray[ys[:, None], xs[:, None] + span] > 90).sum(axis=1)
++        xs, ys = xs[lit <= STRIP_LIT], ys[lit <= STRIP_LIT]
++    return np.stack([xs, ys], axis=1)[:MAX_DOTS]
++
++
++def _centroid(gray, x, y):
++    """Sub-pixel centre of the dot at x, y."""
++    p = gray[y - 2:y + 3, x - 2:x + 3].astype(float)
++    p = np.clip(p - np.median(p), 0, None)
++    total = p.sum()
++    if p.shape != (5, 5) or not total:
++        return float(x), float(y)
++    k = np.arange(-2, 3)
++    return x + (p.sum(axis=0) @ k) / total, y + (p.sum(axis=1) @ k) / total
++
++
++class Beacon:
++    """Finds the emitter beside the webcam's steady activity light.
++
++    The light is followed from frame to frame, and the emitter looked for at
++    a fixed offset from it, so head movement cancels out."""
++
++    def __init__(self):
++        self.history = deque(maxlen=FRAMES)         # (time, frame)
++        self.last = None                            # position, for a quick look
++        self._misses = 0
++
++    def add(self, t, gray):
++        self.history.append((t, gray))
++
++    def find(self):
++        """(x, y, gap): the webcam light's position in pixels and how far
++        left of it the emitter is; or None."""
++        if len(self.history) < FRAMES:
++            return None
++        times = np.array([h[0] for h in self.history])
++        if times[-1] - times[0] > 2.0 * FRAMES / 30.0:
++            return None                             # camera stalled
++        # A search of the whole frame is slow, so once the beacon is known
++        # look around there, and everywhere only now and then.
++        everywhere = self._misses % 3 == 0
++        if not everywhere and not self.last:
++            self._misses += 1
++            return None
++        # the light itself can be lost in one frame: try the last few
++        for back in range(3):
++            frames = [h[1] for h in self.history][:FRAMES - back]
++            times_, near = times[:FRAMES - back], None
++            if self.last:
++                near = self._search(times_, frames, self.last)
++            if not near and everywhere:
++                near = self._search(times_, frames)
++            if near:
++                self.last, self._misses = near[:2], 0
++                return near
++        self._misses += 1
++        if self._misses > 10:
++            self.last = None
++        return None
++
++    def _search(self, times, frames, near=None):
++        if near:
++            x0, y0 = (max(0, int(v) - m) for v, m in zip(near, (90, 60)))
++            spots = dots(frames[-1][y0:y0 + 120, x0:x0 + 180]) + (x0, y0)
++        else:
++            spots = dots(frames[-1])
++        phase = 2 * np.pi * BLINK_HZ * (times - times[0])
++        wave = np.stack([np.cos(phase), np.sin(phase)])
++        wave -= wave.mean(axis=1, keepdims=True)
++        best = None
++        for x, y in spots.tolist():
++            track = _follow(frames, x, y)
++            offset = track and _lock_in(frames, track, wave)
++            if not offset:
++                continue
++            dx, dy, bright, strength = offset
++            if not _plain(frames, track, dx, dy):
++                continue
++            if best and strength <= best[0]:
++                continue
++            gaps = []
++            for gray, (tx, ty), lit in zip(frames, track, bright):
++                if lit:
++                    a = _centroid(gray, tx, ty)
++                    b = _centroid(gray, tx + dx, ty + dy)
++                    gaps.append(np.hypot(a[0] - b[0], a[1] - b[1]))
++            best = strength, _centroid(frames[-1], x, y) + (
++                float(np.median(gaps)),)
++        return best and best[1]
++
++
++def _follow(frames, x, y):
++    """The spot's position in every frame, oldest first, or None if it is not
++    there throughout: the webcam's light is steady, the emitter is not."""
++    h, w = frames[0].shape
++    track, missed, vx, vy = [(x, y)], 0, 0, 0
++    for gray in frames[-2::-1]:
++        px, py = track[-1][0] + vx, track[-1][1] + vy
++        if not (REACH <= px < w - REACH and REACH + 3 <= py < h - REACH - 3):
++            return None
++        p = gray[py - REACH - 3:py + REACH + 4,
++                 px - REACH:px + REACH + 1].astype(int)
++        score = p[3:-3] - np.maximum(p[:-6], p[6:])     # dark above and below
++        i, j = divmod(int(score.argmax()), 2 * REACH + 1)
++        if score[i, j] < CONTRAST:
++            missed += 1
++            if missed > len(frames) // 8:
++                return None
++            track.append((px, py))
++            continue
++        nx, ny = px + j - REACH, py + i - REACH
++        vx, vy = nx - track[-1][0], ny - track[-1][1]
++        track.append((nx, ny))
++    return track[::-1]
++
++
++def _plain(frames, track, dx, dy):
++    """Is there nothing but bezel along the line through the two dots, bar the
++    dots? Text scrolling past can blink like the emitter, but not this."""
++    along = np.arange(dx - 12, 13)
++    along = along[(abs(along) > 3) & (abs(along - dx) > 3)]
++    drop = np.rint(along * dy / dx).astype(int)
++    lit = []
++    for gray, (x, y) in zip(frames, track):
++        columns = np.clip(x + along, 0, gray.shape[1] - 1)
++        lit.append(np.mean([gray[y + drop + k, columns] > DARK
++                            for k in (-1, 0, 1)]))
++    return np.percentile(lit, 80) < 0.1
++
++
++def _lock_in(frames, track, wave):
++    """(dx, dy, lit per frame) of a spot left of the track that blinks at the
++    emitter's rate, or None: a lock-in amplifier on every possible offset."""
++    h, w = frames[0].shape
++    rise = 5                                        # a tilted head
++    if (min(p[0] for p in track) < GAP_MAX + 1
++            or min(p[1] for p in track) < rise + 3
++            or max(p[1] for p in track) >= h - rise - 3):
++        return None
++    v = np.stack([g[y - rise - 3:y + rise + 4, x - GAP_MAX - 1:x - GAP_MIN + 2]
++                  for g, (x, y) in zip(frames, track)]).astype(np.float32)
++    raw, v = v, v[:, 2:-2]
++    # brightest of each 3x3, so a pixel of tracking error does not matter
++    v = np.maximum(np.maximum(v[:, :-2], v[:, 1:-1]), v[:, 2:])
++    v = np.maximum(np.maximum(v[:, :, :-2], v[:, :, 1:-1]), v[:, :, 2:])
++    n, rows, columns = v.shape
++    v = v.reshape(n, -1)
++    level = v.mean(axis=0)
++    change = v - level
++    total = (change ** 2).sum(axis=0)
++    power = ((wave @ change) ** 2).sum(axis=0) * 2 / n
++    amplitude = np.sqrt(2 * power / n)
++    amplitude[power < MIN_PURITY * total] = 0
++    # unlit, it is as dark as the bezel; text and edges are not. Out of step
++    # with the camera, only one frame in four is wholly unlit.
++    amplitude[np.partition(v, n // 6, axis=0)[n // 6] > DARK] = 0
++    top = amplitude.max()
++    if top < MIN_AMPLITUDE:
++        return None
++    # the 3x3 maximum makes a plateau: its middle is the spot
++    ys, xs = np.divmod(np.flatnonzero(amplitude > 0.9 * top), columns)
++    if np.ptp(xs) > 6 or np.ptp(ys) > 6:
++        return None                                 # flicker, not a dot
++    i, j = int(np.median(ys)), int(np.median(xs))
++    spot = v[:, i * columns + j]
++    # exposures that catch part of a blink say nothing either way
++    lit = spot > level[i * columns + j] + 0.5 * top
++    unlit = spot < level[i * columns + j] - 0.5 * top
++    if min(lit.sum(), unlit.sum()) < n // 6:
++        return None
++    # a dot by itself when lit, nothing there when not
++    # (raw starts three rows above v and one column left of it)
++    around = np.maximum(raw[:, i, j:j + 3], raw[:, i + 6, j:j + 3]).max(axis=1)
++    stands_out = spot - around > CONTRAST
++    wrong = (lit & ~stands_out).sum() + (unlit & stands_out).sum()
++    if wrong > n // 8 or np.median(around) > DARK:
++        return None
++    # and plain bezel from there to the steady light
++    between = np.arange(j + 1 + 3, min(raw.shape[2], GAP_MAX + 1 - 3))
++    if len(between):
++        t = (between - (j + 1)) / float(GAP_MAX - j)
++        row = np.rint(i + 3 + t * (rise - i)).astype(int)
++        if np.percentile(raw[:, row, between], 90) > DARK:
++            return None
++    return j - GAP_MAX, i - rise, lit, float(top)
 diff --git a/refract/core/displaymode.py b/refract/core/displaymode.py
 index 2b5c84c..b1ee77d 100644
 --- a/refract/core/displaymode.py
@@ -1546,10 +1960,10 @@ index f828235..dd4e444 100644
              app.config_dirty = True
 diff --git a/refract/shell/diagnostics.py b/refract/shell/diagnostics.py
 new file mode 100644
-index 0000000..7c742df
+index 0000000..28d9389
 --- /dev/null
 +++ b/refract/shell/diagnostics.py
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,192 @@
 +"""Diagnostics page of the HUD: what the laptop-screen camera lock sees, and
 +what the IMU reports. The lock runs in its own process (it owns the camera) and
 +leaves its latest reading in XDG_RUNTIME_DIR."""
@@ -1569,10 +1983,16 @@ index 0000000..7c742df
 +
 +TEXT = (232, 238, 248, 255)
 +MUTED = (138, 148, 165, 255)
++EMITTER_DOT = (255, 120, 220, 255)
 +GRID = (70, 84, 104, 255)
 +GOOD = (110, 220, 140, 255)
 +WARN = (240, 190, 90, 255)
 +BAD = (240, 110, 110, 255)
++EMITTER = {"blinking": ("emitter: blinking", GOOD),
++           "yielded": ("emitter: off, webcam in use", WARN),
++           "off": ("emitter: off", WARN),
++           "none": ("emitter: none found", BAD),
++           "disabled": ("emitter: disabled", MUTED)}
 +AXES = (("yaw  (+ left)", (120, 200, 235, 255)),
 +        ("pitch  (+ down)", GOOD), ("roll", WARN))
 +
@@ -1645,18 +2065,36 @@ index 0000000..7c742df
 +                        outline=colour, width=3)
 +            d.ellipse([x + fx * w - 5, y + fy * h - 5,
 +                       x + fx * w + 5, y + fy * h + 5], fill=colour)
++        if state.get("beacon"):
++            # ring the webcam's light and, left of it, the emitter
++            lx, ly, gap = state["beacon"]
++            for cx, colour in ((lx, TEXT), (lx - gap, EMITTER_DOT)):
++                cx, cy = x + cx * w, y + ly * h
++                d.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], outline=colour,
++                          width=2)
++        if state.get("emitter") in EMITTER:
++            text, colour = EMITTER[state["emitter"]]
++            font = _font(18)
++            d.rectangle([x + 2, y + 2, x + 18 + d.textlength(text, font=font),
++                         y + 28], fill=(12, 16, 24, 255))
++            d.text((x + 10, y + 15), text, font=font, anchor="lm",
++                   fill=colour)
 +        bx, by = x + state["boresight"][0] * w, y + state["boresight"][1] * h
 +        d.line([bx - 14, by, bx + 14, by], fill=BAD, width=2)
 +        d.line([bx, by - 14, bx, by + 14], fill=BAD, width=2)
-+        if not state["found"]:
++        seen = ("found by beacon" if state.get("method") == "beacon"
++                else "found by brightness")
++        if not state["found"] and state.get("method") == "waiting":
++            status, colour = "looking for the laptop's beacon", WARN
++        elif not state["found"]:
 +            status, colour = "no screen in view", BAD
 +        elif not state["steady"]:
-+            status, colour = "screen seen, waiting for a steady view", WARN
++            status, colour = "%s, waiting for a steady view" % seen, WARN
 +        else:
-+            status, colour = "screen seen, steady", GOOD
++            status, colour = "%s, steady" % seen, GOOD
 +        d.text((x, y + h + 22), status, font=_font(24), anchor="lm",
 +               fill=colour)
-+        d.text((x, y + h + 52), "box: detected screen   cross: your centre",
++        d.text((x, y + h + 52), "box: screen   cross: centre   rings: beacon",
 +               font=_font(20), anchor="lm", fill=MUTED)
 +
 +    def _readings(self, d, x, y, head):
@@ -1954,10 +2392,10 @@ index 223d244..7efcc55 100644
          raise AssertionError("%s FAILED %s" % (name, detail))
 diff --git a/tests/test_laptop_lock.py b/tests/test_laptop_lock.py
 new file mode 100644
-index 0000000..bf133a5
+index 0000000..fccc298
 --- /dev/null
 +++ b/tests/test_laptop_lock.py
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,138 @@
 +import importlib.util
 +import os
 +
@@ -2008,6 +2446,94 @@ index 0000000..bf133a5
 +    frame[100:220, 500:] = 150
 +    assert lock.find_screen(frame) is None
 +    assert lock.angles((0.6, 0.5), (0.5, 0.5), 75)[0] > 0
++
++
++def _film(hz=7.5, duty=0.5, move=0.0, n=40, seed=1):
++    """(time, frame): a laptop bezel with a steady light and a blinking one,
++    over a bright room and under rows of text."""
++    rng = np.random.default_rng(seed)
++    text = rng.random((130, 230)) > 0.7
++    t, out = 0.0, []
++    for i in range(n):
++        g = np.full((lock.H, lock.W), 170, np.uint8)
++        x = 200 + int(round(move * i))
++        g[140:300, x:x + 240] = 50                      # lid
++        g[156:286, x + 5:x + 235] = np.where(text, 200, 20)
++        g[146:149, x + 118:x + 121] = 235               # webcam light
++        # emitter: the camera adds up what it sees while the shutter is open
++        shutter = t + np.linspace(0, 1 / 60, 20)
++        share = np.mean((shutter * hz) % 1 < duty)
++        g[146:149, x + 106:x + 109] = 50 + 180 * share
++        out.append((t, g + rng.integers(0, 6, g.shape, np.uint8)))
++        t += 1 / 30 + rng.uniform(-0.004, 0.004)        # frames arrive unevenly
++    return out
++
++
++def _sight(film):
++    b = lock.beacon.Beacon()
++    for t, g in film:
++        b.add(t, g)
++    return b.find()
++
++
++def test_beacon_is_found_still_and_moving():
++    for move in (0.0, 1.0, -2.0):
++        x, y, gap = _sight(_film(move=move))
++        assert abs(x - (319 + round(move * 39))) <= 1 + 2 * abs(move)
++        assert abs(y - 147) <= 1 and abs(gap - 12) < 0.5
++    x, y, width = lock.panel_from_beacon((319, 147, 12))
++    assert abs(width * lock.W - 235) < 5
++    assert abs(x * lock.W - 315) < 5 and abs(y * lock.H - 216) < 8
++
++
++def test_other_blinks_and_none_are_not_the_beacon():
++    assert _sight(_film(duty=0.0)) is None
++    assert _sight(_film(duty=1.0)) is None
++    for hz in (1.0, 3.0, 5.0, 11.0):
++        assert _sight(_film(hz)) is None, hz
++
++
++def test_brightness_only_counts_without_a_beacon():
++    window = np.full((lock.H, lock.W), 10, np.uint8)
++    window[100:220, 300:500] = 150
++    f = lock.Finder()
++    assert f.find(window, None)[1] == "brightness"
++    assert f.find(window, 1.0) == (None, "waiting")     # just switched on
++    assert f.find(window, 5.0)[1] == "brightness"       # never seen one
++    for t, g in _film():
++        f.beacon.add(t, g)
++    assert f.find(g, 5.0)[1] == "beacon"
++    f.beacon = lock.beacon.Beacon()                     # looked away
++    assert f.find(window, 60.0) == (None, "waiting")
++    assert f.find(window, 60.0, asked=True)[1] == "brightness"
++    assert f.find(window, None)[1] == "brightness"      # webcam in use
++
++
++def test_diagnostics_draws_every_lock_state():
++    import json
++    import tempfile
++    import time
++    from PIL import Image, ImageDraw
++    from refract.shell import diagnostics
++    with tempfile.TemporaryDirectory() as d:
++        diagnostics.LOCK_STATE = os.path.join(d, "s.json")
++        diagnostics.LOCK_FRAME = os.path.join(d, "f.gray")
++        np.full((90, 160), 40, np.uint8).tofile(diagnostics.LOCK_FRAME)
++        base = {"t": time.time(), "found": None, "steady": False,
++                "boresight": [0.5, 0.6], "last": None}
++        hit = {"found": [0.5, 0.6, 0.37], "beacon": [0.5, 0.41, 0.019]}
++        pages = []
++        for extra in ({}, dict(hit, method="beacon", emitter="blinking"),
++                      {"method": "waiting", "emitter": "blinking",
++                       "beacon": None},
++                      {"method": "brightness", "emitter": "yielded"}):
++            with open(diagnostics.LOCK_STATE, "w") as f:
++                json.dump(dict(base, **extra), f)
++            img = Image.new("RGBA", (1152, 800), (20, 24, 32, 255))
++            page = diagnostics.Diagnostics()
++            page.draw(img, ImageDraw.Draw(img), None, time.time())
++            pages.append(img)
++        assert len({p.tobytes() for p in pages}) == 4
 diff --git a/tools/calibrate-lock.sh b/tools/calibrate-lock.sh
 new file mode 100755
 index 0000000..25a90af
@@ -2110,10 +2636,10 @@ index 0000000..ae7dec0
 +exec hyprland-share-picker "$@"
 diff --git a/tools/laptop-lock.py b/tools/laptop-lock.py
 new file mode 100755
-index 0000000..822210d
+index 0000000..b17f8ba
 --- /dev/null
 +++ b/tools/laptop-lock.py
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,372 @@
 +#!/usr/bin/env python3
 +"""Center Refract's screens on the laptop panel, seen by the glasses camera.
 +
@@ -2122,23 +2648,29 @@ index 0000000..822210d
 +    tools/laptop-lock.py --calibrate  # look dead at the laptop, then run this
 +    tools/laptop-lock.py --dry-run    # print the measurement, send nothing
 +
-+The panel is taken to be the largest bright, screen-shaped region in view, so
-+it works best when nothing else that shape is as bright.
++The panel is found by the laptop's infrared emitter, blinking beside its webcam
++(refract/core/beacon.py). Without one, or while something else is using the
++webcam, it is taken to be the largest bright, screen-shaped region in view,
++which works best when nothing else that shape is as bright.
 +"""
 +
 +import argparse
++import itertools
 +import json
 +import math
 +import os
 +import signal
 +import subprocess
 +import sys
++import threading
 +import time
 +from collections import deque
 +
 +import numpy as np
 +
 +sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++
++from refract.core import beacon                           # noqa: E402
 +
 +CAMERA = ("/dev/v4l/by-id/usb-Sonix_Technology_Co.__Ltd._"
 +          "USB_2.0_Camera_SN0001-video-index0")
@@ -2153,6 +2685,12 @@ index 0000000..822210d
 +# The width places the side screens, and now and then something else is taken
 +# for the panel: send the median of this many readings, once there are a few
 +WIDTH_HISTORY, WIDTH_MIN = 15, 3
++# The panel from the beacon, measured on a ThinkPad: its width in gaps between
++# webcam light and emitter, and its center from the light, in panel widths
++BEACON_WIDTH = 19.6
++BEACON_CENTER = (-0.02, 0.293)
++# how long to wait for a first sight of the beacon before going by brightness
++BEACON_WAIT_S = 3.0
 +
 +
 +def publish(gray, state):
@@ -2173,7 +2711,9 @@ index 0000000..822210d
 +    """Center x, y and width of the panel, as fractions of the frame; or
 +    None.
 +    A region cut off by the frame edge is rejected: its center is wrong."""
-+    small = gray[:H // 2 * 2, :W // 2 * 2].reshape(H // 2, 2, W // 2, 2)
++    # quartered each way: the search is plain Python, and at half size it
++    # took longer than the camera takes to deliver the next frame
++    small = gray[:H // 4 * 4, :W // 4 * 4].reshape(H // 4, 4, W // 4, 4)
 +    small = small.mean(axis=(1, 3))
 +    top = np.percentile(small, 99)
 +    # A dim panel fades toward its corners and a bright room needs a high
@@ -2212,6 +2752,38 @@ index 0000000..822210d
 +    return best
 +
 +
++def panel_from_beacon(hit):
++    """Like find_screen(), from the webcam light's x, y and gap in pixels."""
++    x, y, gap = hit
++    width = gap * BEACON_WIDTH
++    return ((x + BEACON_CENTER[0] * width) / W,
++            (y + BEACON_CENTER[1] * width) / H, width / W)
++
++
++class Finder:
++    """Decides what to believe: the beacon once it has been seen, and
++    brightness only when there is no beacon to be had."""
++
++    def __init__(self):
++        self.beacon = beacon.Beacon()
++        self.seen = False
++        self.hit = None             # the beacon in the newest frame, if seen
++
++    def find(self, gray, lit_for, asked=False):
++        """(panel or None, how: "beacon", "waiting" or "brightness").
++        lit_for: seconds the emitter has been blinking, None if it is not.
++        asked: the wearer says the laptop is in view, so guess if need be."""
++        self.hit = None
++        if lit_for is not None:
++            hit = self.hit = self.beacon.find()
++            if hit:
++                self.seen = True
++                return panel_from_beacon(hit), "beacon"
++            if not asked and (self.seen or lit_for < BEACON_WAIT_S):
++                return None, "waiting"
++        return find_screen(gray), "brightness"
++
++
 +def angles(point, boresight, hfov):
 +    """(right, down) degrees from the gaze to a frame point."""
 +    f = (W / 2) / math.tan(math.radians(hfov) / 2)
@@ -2230,21 +2802,59 @@ index 0000000..822210d
 +            - angles((x - width / 2, 0.5), (0.5, 0.5), hfov)[0])
 +
 +
-+def frames(device):
++def frames(device, each=None):
++    """The newest frame, ten times a second. `each` gets (time, frame) for
++    every one the camera delivers, in the order they came."""
 +    p = subprocess.Popen(
 +        ["ffmpeg", "-loglevel", "error", "-nostdin", "-f", "v4l2",
 +         "-input_format", "mjpeg", "-video_size", "%dx%d" % (W, H),
-+         "-i", device, "-vf", "fps=10", "-f", "rawvideo",
-+         "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE)
++         "-i", device, "-f", "rawvideo",
++         "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE,
++        preexec_fn=beacon.die_with_parent)
++    # Read as fast as ffmpeg writes and hand on only the newest frame. Left
++    # in the pipe, frames queue up whenever we are slower than the camera,
++    # and everything we measure is seconds old.
++    new = threading.Condition()
++    latest = [None]
++    waiting = deque(maxlen=60)
++    done = []
++
++    def read():
++        try:
++            for n in itertools.count():
++                buf = p.stdout.read(W * H)
++                if len(buf) < W * H:
++                    return
++                with new:
++                    waiting.append((time.monotonic(), buf))
++                    if n % 3 == 2:
++                        latest[0] = buf
++                        new.notify()
++        except (OSError, ValueError):              # closed under us
++            pass
++        finally:
++            with new:
++                done.append(True)
++                new.notify()
++
++    reader = threading.Thread(target=read, daemon=True)
++    reader.start()
 +    try:
 +        while True:
-+            buf = p.stdout.read(W * H)
-+            if len(buf) < W * H:
++            with new:
++                new.wait_for(lambda: latest[0] is not None or done)
++                buf, latest[0] = latest[0], None
++                arrived = list(waiting)
++                waiting.clear()
++            if buf is None:
 +                return
++            for t, b in arrived if each else ():
++                each(t, np.frombuffer(b, np.uint8).reshape(H, W))
 +            yield np.frombuffer(buf, np.uint8).reshape(H, W)
 +    finally:
 +        # kill, not terminate: ffmpeg blocked on a full pipe ignores SIGTERM
 +        p.kill()
++        reader.join(2)
 +        p.stdout.close()
 +        p.wait()
 +
@@ -2273,7 +2883,29 @@ index 0000000..822210d
 +    ap.add_argument("--hfov", type=float, default=75.0,
 +                    help="camera horizontal field of view (estimate)")
 +    ap.add_argument("--device", default=CAMERA)
++    ap.add_argument("--no-beacon", action="store_true",
++                    help="leave the laptop's infrared emitter off and go by "
++                         "brightness alone")
 +    a = ap.parse_args()
++
++    # Let finally: run, so the emitter is put back as it was, and only once:
++    # Refract and systemd may both tell us to stop
++    def stop(*_):
++        for s in (signal.SIGTERM, signal.SIGINT):
++            signal.signal(s, signal.SIG_IGN)
++        sys.exit(0)
++
++    for s in (signal.SIGTERM, signal.SIGINT):
++        signal.signal(s, stop)
++    emitter = None if a.no_beacon else beacon.Emitter()
++    try:
++        return track(a, emitter)
++    finally:
++        if emitter:
++            emitter.stop()
++
++
++def track(a, emitter):
 +
 +    boresight = (0.5, 0.5)
 +    try:
@@ -2282,6 +2914,8 @@ index 0000000..822210d
 +    except (OSError, ValueError, KeyError):
 +        pass
 +
++    finder = Finder()
++    how = None
 +    recent = deque(maxlen=8)
 +    widths = deque(maxlen=WIDTH_HISTORY)
 +    last_sent = 0.0
@@ -2294,7 +2928,9 @@ index 0000000..822210d
 +    forced = False              # the wearer asked: any distance is fine
 +    if a.watch:
 +        signal.signal(signal.SIGUSR1, lambda *_: asked.append(1))
-+    for n, gray in enumerate(frames(a.device)):
++    for n, gray in enumerate(frames(a.device, finder.beacon.add)):
++        if emitter:
++            emitter.tick()
 +        if n < 10:                                 # exposure settling
 +            continue
 +        if asked:
@@ -2306,12 +2942,24 @@ index 0000000..822210d
 +            from refract.ctl import send
 +            send("recenter")
 +            notify("Laptop screen not found: recentered instead")
-+        recent.append(find_screen(gray))
++        lit_for = (time.monotonic() - emitter.since
++                   if emitter and emitter.on else None)
++        found, method = finder.find(gray, lit_for, asked=bool(deadline))
++        if found and method != how:
++            print("finding the laptop by %s" % method, flush=True)
++            how = method
++            recent.clear()             # they do not agree to the pixel
++        recent.append(found)
 +        hits = [p for p in recent if p]
 +        # steady: the screen found, and the head still, for most of 0.8 s
 +        steady = bool(len(recent) == 8 and len(hits) >= 7
 +                      and np.ptp(np.array(hits)[:, :2], axis=0).max() < 0.012)
 +        publish(gray, {"t": time.time(), "found": recent[-1], "steady": steady,
++                       "method": method,
++                       "emitter": emitter.status if emitter else "disabled",
++                       "beacon": finder.hit and [
++                           finder.hit[0] / W, finder.hit[1] / H,
++                           finder.hit[2] / W],
 +                       "boresight": boresight, "last": last})
 +        if steady:
 +            point = tuple(np.median(np.array(hits), axis=0).tolist())
