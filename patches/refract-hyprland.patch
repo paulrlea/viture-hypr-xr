@@ -97,10 +97,10 @@ index 0b00855..1a7842d 100644
  
 diff --git a/refract/core/beacon.py b/refract/core/beacon.py
 new file mode 100644
-index 0000000..d90a0fe
+index 0000000..88143cc
 --- /dev/null
 +++ b/refract/core/beacon.py
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,417 @@
 +"""The laptop's infrared emitter as a beacon for tools/laptop-lock.py.
 +
 +The emitter beside the webcam (made for face login) is lit on alternate frames
@@ -122,7 +122,8 @@ index 0000000..d90a0fe
 +BLINK_HZ = 7.5
 +FRAMES = 18                 # 0.6 s at 30 fps: more than four blinks
 +MIN_AMPLITUDE = 40.0        # of 255; about 90 at arm's length
-+MIN_PURITY = 0.8            # share of the spot's change that is at BLINK_HZ
++MIN_PURITY = 0.82           # share of the spot's change that is the blink
++MIN_BASE = 0.65             # and that is at BLINK_HZ itself
 +CONTRAST = 35               # a dot against the bezel above and below it
 +REACH = 5                   # pixels a dot may stray from its path per frame
 +GAP_MIN, GAP_MAX = 5, 34    # pixels from the webcam's light to the emitter
@@ -308,7 +309,10 @@ index 0000000..d90a0fe
 +    # beside it may be the other dot, so one dark side is enough there
 +    ground = np.maximum(np.maximum(at(-3, 0), at(3, 0)),
 +                        np.minimum(at(0, -4), at(0, 4)))
-+    ys, xs = np.nonzero((c > 90) & (ground < 90))
++    # The bezel is a few pixels high, and the bright edges either side of it
++    # bleed in when the head is tilted: go by contrast, not by darkness
++    ys, xs = np.nonzero((c > 90) & (ground < 140)
++                        & (c > ground.astype(np.int16) + CONTRAST))
 +    if not len(ys):
 +        return np.empty((0, 2), int)
 +    ys, xs = ys + m, xs + m
@@ -322,8 +326,10 @@ index 0000000..d90a0fe
 +    if len(ys):
 +        span = np.arange(-m, m + 1)
 +        lit = (gray[ys[:, None], xs[:, None] + span] > 90).sum(axis=1)
-+        xs, ys = xs[lit <= STRIP_LIT], ys[lit <= STRIP_LIT]
-+    return np.stack([xs, ys], axis=1)[:MAX_DOTS]
++        order = lit.argsort(kind="stable")          # plainest first
++        order = order[lit[order] <= STRIP_LIT][:MAX_DOTS]
++        xs, ys = xs[order], ys[order]
++    return np.stack([xs, ys], axis=1)
 +
 +
 +def _centroid(gray, x, y):
@@ -388,7 +394,10 @@ index 0000000..d90a0fe
 +        else:
 +            spots = dots(frames[-1])
 +        phase = 2 * np.pi * BLINK_HZ * (times - times[0])
-+        wave = np.stack([np.cos(phase), np.sin(phase)])
++        # and its second harmonic: a bright blink clips at white, and is then
++        # no longer a plain sine
++        wave = np.stack([np.cos(phase), np.sin(phase),
++                         np.cos(2 * phase), np.sin(2 * phase)])
 +        wave -= wave.mean(axis=1, keepdims=True)
 +        best = None
 +        for x, y in spots.tolist():
@@ -471,9 +480,12 @@ index 0000000..d90a0fe
 +    level = v.mean(axis=0)
 +    change = v - level
 +    total = (change ** 2).sum(axis=0)
-+    power = ((wave @ change) ** 2).sum(axis=0) * 2 / n
++    parts = (wave @ change) ** 2 * 2 / n
++    # at two samples a cycle the harmonic's sine and cosine are one thing
++    power = parts[0] + parts[1]
++    both = power + 0.5 * (parts[2] + parts[3])
 +    amplitude = np.sqrt(2 * power / n)
-+    amplitude[power < MIN_PURITY * total] = 0
++    amplitude[(both < MIN_PURITY * total) | (power < MIN_BASE * total)] = 0
 +    # unlit, it is as dark as the bezel; text and edges are not. Out of step
 +    # with the camera, only one frame in four is wholly unlit.
 +    amplitude[np.partition(v, n // 6, axis=0)[n // 6] > DARK] = 0
@@ -2392,10 +2404,10 @@ index 223d244..7efcc55 100644
          raise AssertionError("%s FAILED %s" % (name, detail))
 diff --git a/tests/test_laptop_lock.py b/tests/test_laptop_lock.py
 new file mode 100644
-index 0000000..fccc298
+index 0000000..1afbca1
 --- /dev/null
 +++ b/tests/test_laptop_lock.py
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,146 @@
 +import importlib.util
 +import os
 +
@@ -2448,7 +2460,7 @@ index 0000000..fccc298
 +    assert lock.angles((0.6, 0.5), (0.5, 0.5), 75)[0] > 0
 +
 +
-+def _film(hz=7.5, duty=0.5, move=0.0, n=40, seed=1):
++def _film(hz=7.5, duty=0.5, move=0.0, n=40, seed=1, bleed=0):
 +    """(time, frame): a laptop bezel with a steady light and a blinking one,
 +    over a bright room and under rows of text."""
 +    rng = np.random.default_rng(seed)
@@ -2464,6 +2476,9 @@ index 0000000..fccc298
 +        shutter = t + np.linspace(0, 1 / 60, 20)
 +        share = np.mean((shutter * hz) % 1 < duty)
 +        g[146:149, x + 106:x + 109] = 50 + 180 * share
++        if bleed:       # a tilted head: bright edges reach into the bezel
++            for row in (143, 144, 150, 151):
++                g[row, x + 114:x + 125] = bleed
 +        out.append((t, g + rng.integers(0, 6, g.shape, np.uint8)))
 +        t += 1 / 30 + rng.uniform(-0.004, 0.004)        # frames arrive unevenly
 +    return out
@@ -2484,6 +2499,11 @@ index 0000000..fccc298
 +    x, y, width = lock.panel_from_beacon((319, 147, 12))
 +    assert abs(width * lock.W - 235) < 5
 +    assert abs(x * lock.W - 315) < 5 and abs(y * lock.H - 216) < 8
++
++
++def test_beacon_is_found_in_a_bezel_that_is_not_quite_dark():
++    x, y, gap = _sight(_film(bleed=105))
++    assert abs(x - 319) <= 1 and abs(gap - 12) < 0.5
 +
 +
 +def test_other_blinks_and_none_are_not_the_beacon():
@@ -2636,10 +2656,10 @@ index 0000000..ae7dec0
 +exec hyprland-share-picker "$@"
 diff --git a/tools/laptop-lock.py b/tools/laptop-lock.py
 new file mode 100755
-index 0000000..b17f8ba
+index 0000000..1830fac
 --- /dev/null
 +++ b/tools/laptop-lock.py
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,374 @@
 +#!/usr/bin/env python3
 +"""Center Refract's screens on the laptop panel, seen by the glasses camera.
 +
@@ -2953,7 +2973,9 @@ index 0000000..b17f8ba
 +        hits = [p for p in recent if p]
 +        # steady: the screen found, and the head still, for most of 0.8 s
 +        steady = bool(len(recent) == 8 and len(hits) >= 7
-+                      and np.ptp(np.array(hits)[:, :2], axis=0).max() < 0.012)
++                      and np.ptp(np.array(hits)[:, :2], axis=0).max() < 0.012
++                      and np.ptp(np.array(hits)[:, 2])
++                      < 0.15 * np.median(np.array(hits)[:, 2]))
 +        publish(gray, {"t": time.time(), "found": recent[-1], "steady": steady,
 +                       "method": method,
 +                       "emitter": emitter.status if emitter else "disabled",
