@@ -1,0 +1,26 @@
+/* Your own style, and the slim bar on Refract's lower screens. */
+@import 'style.css';
+
+window#waybar.lower .modules-left { margin: 8px 0 0 0; }
+window#waybar.lower .modules-center { margin: 0; }
+window#waybar.lower .modules-right { margin: 0 0 8px 0; }
+
+window#waybar.lower #workspaces { margin: 0; min-width: 0; }
+window#waybar.lower #workspaces button,
+window#waybar.lower #workspaces button.active {
+    margin: 3px 5px;
+    padding: 3px 0;
+    min-width: 0;
+}
+
+window#waybar.lower #clock,
+window#waybar.lower #pulseaudio,
+window#waybar.lower #network,
+window#waybar.lower #battery {
+    margin: 4px 5px;
+    padding: 5px 0;
+    min-width: 0;
+    font-size: 14px;
+}
+
+window#waybar.lower #clock { font-size: 17px; }

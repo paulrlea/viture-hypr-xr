@@ -1,0 +1,70 @@
+#!/usr/bin/python3
+"""Put the usual apps on Refract's lower screens. Refract runs this when those
+screens appear ("lower_command" under "desk" in ~/.config/refract/config.json).
+An app that is open already is moved there, the others are started.
+
+Edit APPS to change what goes where; the first of a screen is the leftmost."""
+import json
+import subprocess
+import sys
+import time
+
+APPS = {
+    "refract-lower-left": [
+        # (window class, command). btop needs 24 rows: at half height add
+        # "-o font_size=10 -o window_padding_width=2" before btop
+        ("btop-lower", "kitty --class btop-lower --title btop btop"),
+    ],
+    "refract-lower-right": [
+        ("notes-lower", "kitty --class notes-lower --title Notes nano"),
+    ],
+}
+
+
+def ask(what):
+    return json.loads(subprocess.check_output(["hyprctl", "-j", what]))
+
+
+def do(lua):
+    subprocess.run(["hyprctl", "eval", lua], stdout=subprocess.DEVNULL)
+
+
+def window(name):
+    return next((c for c in ask("clients") if c.get("class") == name), None)
+
+
+def workspaces(wait=10.0):
+    """{screen: its workspace}, once both screens are there."""
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        found = {m["name"]: m["activeWorkspace"]["id"] for m in ask("monitors")
+                 if m["name"] in APPS}
+        if len(found) == len(APPS):
+            return found
+        time.sleep(0.3)
+    sys.exit("the lower screens are not there")
+
+
+def main():
+    for screen, space in workspaces().items():
+        for name, command in APPS[screen]:
+            w = window(name)
+            if w and w["workspace"].get("id") == space:
+                continue
+            if w:
+                do('hl.dispatch(hl.dsp.window.move({ workspace = "%d", window '
+                   '= "address:%s", follow = false }))' % (space, w["address"]))
+            else:
+                do("hl.exec_cmd(%s, { workspace = \"%d silent\" })"
+                   % (json.dumps(command), space))
+            end = time.monotonic() + 8.0        # in order: left before right
+            while time.monotonic() < end:
+                w = window(name)
+                if w and w["workspace"].get("id") == space:
+                    break
+                time.sleep(0.2)
+            else:
+                print("%s did not appear" % name, file=sys.stderr)
+
+
+main()

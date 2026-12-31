@@ -1,0 +1,52 @@
+// Waybar with a slim bar on the left side of Refract's lower screens. The first
+// entry is your own bar, kept off them: put its file in "include".
+// With the ML4W dotfiles, save this as config-custom in the theme's folder and
+// the style as style-custom.css beside its style.css; they are picked up.
+[
+    {
+        "output": ["!refract-lower-left", "!refract-lower-right", "*"],
+        "include": ["~/.config/waybar/config"]
+    },
+    {
+        "name": "lower",
+        "output": ["refract-lower-left", "refract-lower-right"],
+        "layer": "top",
+        "position": "left",
+        "width": 46,
+        "spacing": 0,
+        "modules-left": ["hyprland/workspaces"],
+        "modules-center": ["clock"],
+        "modules-right": ["pulseaudio", "network", "battery"],
+        "hyprland/workspaces": {
+            "all-outputs": false,
+            "format": "{id}",
+            "on-click": "activate"
+        },
+        "clock": {
+            "format": "{:%H\n%M}",
+            "tooltip": false
+        },
+        "pulseaudio": {
+            "format": "\uf028\n{volume}",
+            "format-bluetooth": "\uf293\n{volume}",
+            "format-bluetooth-muted": "\uf6a9",
+            "format-muted": "\uf6a9",
+            "on-click": "pavucontrol"
+        },
+        "network": {
+            "format": "\uf0ac",
+            "format-wifi": "\uf1eb\n{signalStrength}",
+            "format-ethernet": "\uf796",
+            "format-disconnected": "\uf127",
+            "tooltip-format-wifi": "{essid}"
+        },
+        "battery": {
+            "interval": 10,
+            "format": "{icon}\n{capacity}",
+            "format-charging": "\uf0e7\n{capacity}",
+            "format-plugged": "\uf1e6\n{capacity}",
+            "states": {"warning": 30, "critical": 15},
+            "format-icons": ["\uf244", "\uf243", "\uf242", "\uf241", "\uf240"]
+        }
+    }
+]

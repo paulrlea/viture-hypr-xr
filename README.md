@@ -30,7 +30,7 @@ driver has the Luma Pro's field of view built in.
 
 | Part | Source | What this repo adds |
 |---|---|---|
-| Virtual screens | [Refract](https://github.com/parheliatech/refract) | Hyprland support, laptop-camera screen lock, VR menu entry |
+| Virtual screens | [Refract](https://github.com/parheliatech/refract) | Hyprland support, laptop-camera screen lock, drift removal, lower screens, notifications in view, VR menu entry |
 | OpenXR headset | [Monado](https://monado.freedesktop.org) | a driver for the glasses |
 | Head tracking | [XRLinuxDriver](https://github.com/wheaney/XRLinuxDriver) | config |
 | Browser | official Chromium snapshot (pinned) | launcher and NVIDIA workarounds |
@@ -72,6 +72,33 @@ Using the VITURE SDK, which Refract's installer downloads, means accepting
   and your next login starts VR on the NVIDIA GPU.
 
 Keys: Super+Ctrl+Space recenter, Super+Ctrl+minus / equals less / more depth.
+
+## Lower screens
+
+Desk's settings, "Lower screens": a second, shorter monitor under each side
+screen, a little nearer and leaning back, for messages and system monitors.
+Look down about 9 degrees while facing a side and the view glides to it; look
+up and it glides back. The angle, height, lean and distance are in the same
+menu. Only on Hyprland.
+
+- `examples/refract-lower-apps` opens programs on them. Copy it to
+  `~/.local/bin`, edit the list, and set
+  `"lower_command": "~/.local/bin/refract-lower-apps"` under `"desk"` in
+  `~/.config/refract/config.json` while Refract is closed.
+- `examples/waybar-lower.jsonc` and `.css` give them a slim Waybar on the side.
+
+## Looking at a screen
+
+"Draw in the screen I look at" dims the others and moves them back a little.
+"Keyboard follows my gaze" also gives it the keyboard. Both are in Desk's
+settings and off at first.
+
+## Notifications
+
+Desktop notifications also appear in the upper right corner of the view,
+whatever you look at. SwayNC's own popups go to the laptop's panel meanwhile,
+and its do not disturb is respected. Emoji are left out. Turn it off in Global
+Settings, "Notifications in view".
 
 ## Laptop lock
 

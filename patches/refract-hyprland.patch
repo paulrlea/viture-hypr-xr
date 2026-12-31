@@ -1056,7 +1056,7 @@ index 440390e..ca800de 100644
      reason = "unplugged" if usb_gone else "display-lost"
  
 diff --git a/refract/core/head.py b/refract/core/head.py
-index 030508c..441d4af 100644
+index 030508c..be0551b 100644
 --- a/refract/core/head.py
 +++ b/refract/core/head.py
 @@ -5,10 +5,13 @@ about -- see DEVELOPMENT_PLAN.md before changing any of them.
@@ -1232,7 +1232,7 @@ index 030508c..441d4af 100644
  
      @property
      def centered(self):
-@@ -288,11 +391,22 @@ class Head:
+@@ -288,11 +391,30 @@ class Head:
          """
          if not self.euler or not self.eref:
              return np.eye(3, dtype="f4")
@@ -1243,6 +1243,14 @@ index 030508c..441d4af 100644
          cur = euler_to_mat(self.predicted_euler(), self.signs, self.order)
          return np.ascontiguousarray(ref.T @ cur, dtype="f4")
  
++    def down_deg(self):
++        """Degrees the head points below the reference gaze, None if unknown.
++        From the reported pitch, which gravity keeps true: taken from matrix()
++        it would change with every turn to the side."""
++        if not self.euler or not self.eref:
++            return None
++        return _wrap180(self.euler[1] - self.eref[1])
++
 +    def elevation(self):
 +        """Radians above the horizon of the reference gaze."""
 +        if not self.eref:
@@ -1258,10 +1266,10 @@ index 030508c..441d4af 100644
                  self.v.lib.set_imu(False)
 diff --git a/refract/core/hypr.py b/refract/core/hypr.py
 new file mode 100644
-index 0000000..d949805
+index 0000000..ee335d4
 --- /dev/null
 +++ b/refract/core/hypr.py
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,142 @@
 +"""Talking to Hyprland, through hyprctl."""
 +
 +import json
@@ -1347,6 +1355,11 @@ index 0000000..d949805
 +        ["dispatch", "movecursor", str(int(x)), str(int(y))])
 +
 +
++def focus_monitor(name):
++    _lua_or_legacy("hl.dispatch(hl.dsp.focus({ monitor = %s }))" % _quote(name),
++                   ["dispatch", "focusmonitor", name])
++
++
 +def focus_pid(pid):
 +    _lua_or_legacy(
 +        'hl.dispatch(hl.dsp.focus({ window = "pid:%d" }))' % pid,
@@ -1400,7 +1413,7 @@ index 0000000..d949805
 +        move_cursor(x, y)
 +    return True
 diff --git a/refract/core/render.py b/refract/core/render.py
-index 31c0dd1..5d8d91d 100644
+index 31c0dd1..bdb3b0c 100644
 --- a/refract/core/render.py
 +++ b/refract/core/render.py
 @@ -6,6 +6,7 @@ process owns the glasses; switching modes is a scene swap, no device handoff,
@@ -1558,7 +1571,16 @@ index 31c0dd1..5d8d91d 100644
          self.win.connect("close-request", self._on_close_request)
          keyc = Gtk.EventControllerKey()
          keyc.connect("key-pressed", self._gtk_key)
-@@ -866,6 +914,15 @@ class App:
+@@ -656,6 +704,8 @@ class App:
+         # which imports this module
+         from refract.shell.hud import Hud
+         self.hud = Hud(self)
++        from refract.shell.notices import Notices
++        self.notices = Notices(self)
+ 
+         # Temple taps and the triple nod: detectors fed from the IMU thread,
+         # acted on once per frame in run(). See refract.core.headinput.
+@@ -866,6 +916,15 @@ class App:
          self._pump()
          if self.win.is_active():
              return True
@@ -1574,7 +1596,7 @@ index 31c0dd1..5d8d91d 100644
          for retry in (True, False):
              try:
                  inp = self._ensure_input()
-@@ -919,9 +976,54 @@ class App:
+@@ -919,9 +978,54 @@ class App:
          if not self.windowed:
              self._reassert_at = time.time() + self.REASSERT_AFTER
  
@@ -1629,7 +1651,7 @@ index 31c0dd1..5d8d91d 100644
          try:
              inp = self._ensure_input() if self._input else None
              if inp and inp.ready() and len(inp.specs) > 1:
-@@ -930,6 +1032,17 @@ class App:
+@@ -930,6 +1034,17 @@ class App:
          except Exception:                                 # noqa: BLE001
              pass
  
@@ -1647,7 +1669,7 @@ index 31c0dd1..5d8d91d 100644
      def _ensure_input(self):
          """A capture session used only for pointer input: the glasses output
          first (to click ourselves into focus), the laptop panel second (to
-@@ -984,9 +1097,25 @@ class App:
+@@ -984,9 +1099,25 @@ class App:
              return False
          if cmd == "recenter":
              self.recenter()
@@ -1673,7 +1695,7 @@ index 31c0dd1..5d8d91d 100644
          elif cmd == "hud":
              self.hud.toggle()
          elif cmd == "quit":
-@@ -1021,6 +1150,26 @@ class App:
+@@ -1021,6 +1152,26 @@ class App:
              return self.head.matrix()
          return np.eye(3, dtype="f4")
  
@@ -1700,24 +1722,35 @@ index 31c0dd1..5d8d91d 100644
      def mvp(self, eye, world=None, model=None, rot=None):
          """proj @ view(eye) @ world @ model.
  
-@@ -1122,7 +1271,7 @@ class App:
+@@ -1122,7 +1273,8 @@ class App:
                                       self.eye_h)
                  if self.scene:
                      self.scene.render_eye(self, eye)
 -                self.status.draw()
 +                self.status.draw(eye)
++                self.notices.draw(eye, time.monotonic())
                  self.hud.render_eye(self, eye)
          finally:
              self._frame_rot = None
-@@ -1206,6 +1355,8 @@ class App:
+@@ -1206,7 +1358,10 @@ class App:
                      ok = self.reassert_output()
                      print("  window re-placed on %s%s" % (
                          self.monitor, "" if ok else " -- FAILED"), flush=True)
 +                if not self.parked:
 +                    self.hold_output(now)
                  self.hud.update_gaze(self, dt, now)
++                self.notices.update(time.monotonic())
                  if self.scene and not self.parked:
                      self.scene.update(self, dt)
+ 
+@@ -1227,6 +1382,7 @@ class App:
+             if self.frames:
+                 print("\n  rendered     : %d frames in %.1fs = %.1f fps"
+                       % (self.frames, el, self.frames / el))
++            self.notices.close()
+             if self._input:
+                 self._input.stop()
+             if self._unplug_dialog and self._unplug_dialog.poll() is None:
 diff --git a/refract/core/theme.py b/refract/core/theme.py
 new file mode 100644
 index 0000000..74c6499
@@ -1889,10 +1922,10 @@ index e73f045..c72f716 100755
      if override == "portal":
 diff --git a/refract/core/vdisplay_hypr.py b/refract/core/vdisplay_hypr.py
 new file mode 100644
-index 0000000..aa2c9b0
+index 0000000..7a6c581
 --- /dev/null
 +++ b/refract/core/vdisplay_hypr.py
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,112 @@
 +"""Virtual monitors and capture on Hyprland.
 +
 +A virtual monitor is a named headless output made with hyprctl; its pixels,
@@ -1916,7 +1949,8 @@ index 0000000..aa2c9b0
 +
 +PICK_PATH = os.path.join(runtime_dir(), "refract.pick")
 +# left to right, the order they are created and therefore placed in
-+NAMES = ("refract-left", "refract-right")
++NAMES = ("refract-left", "refract-right",
++         "refract-lower-left", "refract-lower-right")
 +
 +
 +class HyprlandScreenCapture(_CaptureBackend):
@@ -2026,11 +2060,246 @@ index 29130f0..3fbdd7b 100644
              "quit", "follow", "curve", "nearer", "farther", "smaller", "bigger",
              "fill", "left", "centre", "right"]
  
+diff --git a/refract/desk/gaze.py b/refract/desk/gaze.py
+new file mode 100644
+index 0000000..7e98da7
+--- /dev/null
++++ b/refract/desk/gaze.py
+@@ -0,0 +1,75 @@
++"""Which screen the wearer is looking at, and drawing it out from the rest:
++the others dim and step back. The one looked at stays where it is, since it may
++fill the view already and would lose its edges if it came nearer.
++
++Plain arithmetic, so it can be tested without glasses."""
++
++import math
++
++import numpy as np
++
++HOLD_S = 0.12               # looked at this long before it counts
++GLIDE_S = 0.12              # time constant of the fading
++STICK_DEG = 3.0             # the current one keeps this much advantage
++KEYBOARD_S = 0.4            # and this long before the keyboard follows
++
++
++def nearest(angles, view, current=None):
++    """Index of the angle nearest to `view`, all in degrees."""
++    def off(i):
++        d = abs((angles[i] - view + 180.0) % 360.0 - 180.0)
++        return d - (STICK_DEG if i == current else 0.0)
++    return min(range(len(angles)), key=off) if angles else None
++
++
++class Gaze:
++    """Screens are named by whatever the caller uses, e.g. (column, row)."""
++
++    def __init__(self):
++        self.reset()
++
++    def reset(self):
++        self.on = None              # the screen being looked at
++        self._next, self._since = None, 0.0
++        self._settled = 0.0         # how long it has been that one
++        self._level = {}            # screen: 0 (in the background) .. 1
++        self._told = None
++
++    def update(self, target, dt):
++        dt = max(0.0, dt)
++        if target != self._next:
++            self._next, self._since = target, 0.0
++        self._since += dt
++        if target != self.on and (self.on is None or self._since >= HOLD_S):
++            self.on, self._settled = target, 0.0
++        self._settled += dt
++        a = 1.0 - math.exp(-dt / GLIDE_S)
++        for name in set(self._level) | {self.on}:
++            goal = 1.0 if name == self.on else 0.0
++            self._level[name] = self._level.get(name, 0.0) + (
++                goal - self._level.get(name, 0.0)) * a
++        return self.on
++
++    def level(self, name):
++        return self._level.get(name, 0.0)
++
++    def keyboard(self):
++        """The screen the keyboard should now go to, once; else None."""
++        if self.on is None or self.on == self._told \
++                or self._settled < KEYBOARD_S:
++            return None
++        first, self._told = self._told is None, self.on
++        return None if first else self.on       # not merely for starting up
++
++
++def look(level, fade, back):
++    """(brightness, share of its distance to step back) at that level."""
++    away = 1.0 - level
++    return 1.0 - (1.0 - fade) * away, back * away
++
++
++def step_back(yaw, metres):
++    """Model matrix moving a screen_mesh() at `yaw` straight away."""
++    m = np.eye(4, dtype="f4")
++    m[0, 3], m[2, 3] = math.sin(yaw) * metres, -math.cos(yaw) * metres
++    return m
+diff --git a/refract/desk/layout.py b/refract/desk/layout.py
+index c7e4f6c..bebcda5 100644
+--- a/refract/desk/layout.py
++++ b/refract/desk/layout.py
+@@ -16,7 +16,7 @@ something to do behind their back.
+ """
+ 
+ 
+-def plan_positions(layout, order, park=()):
++def plan_positions(layout, order, park=(), below=None):
+     """Lay the desk monitors in a row and push `park` onto a SECOND row.
+ 
+     layout: [(connector, x, y, w, h)] as from displaymode.logical_layout()
+@@ -32,13 +32,18 @@ def plan_positions(layout, order, park=()):
+     between the desk monitors never crosses it, and only a deliberate
+     downward drag can reach it.
+ 
++    below: {connector: the one in `order` it hangs under}.
++
+     Returns {connector: (x, y)}. Monitors absent from `layout` are ignored.
+     """
+     size = {conn: (w, h) for conn, _x, _y, w, h in layout}
+     known = [c for c in order if c in size]
+     parked = [c for c in park if c in size]
++    below = {c: upper for c, upper in (below or {}).items()
++             if c in size and upper in known}
+     rest = [conn for conn, _x, _y, _w, _h in layout
+-            if conn not in known and conn not in parked]
++            if conn not in known and conn not in parked
++            and conn not in below]
+ 
+     positions = {}
+     cursor = 0
+@@ -54,7 +59,9 @@ def plan_positions(layout, order, park=()):
+ 
+     # second row, starting under the RIGHTMOST desk monitor: the pointer can
+     # only fall onto it by dragging down off the least-used screen
+-    row_h = max(size[c][1] for c in positions)
++    for conn, upper in below.items():
++        positions[conn] = (positions[upper][0], size[upper][1])
++    row_h = max(positions[c][1] + size[c][1] for c in positions)
+     x = last_x
+     for conn in parked:
+         positions[conn] = (x, row_h)
+diff --git a/refract/desk/lower.py b/refract/desk/lower.py
+new file mode 100644
+index 0000000..21e66f5
+--- /dev/null
++++ b/refract/desk/lower.py
+@@ -0,0 +1,95 @@
++"""The lower row: shorter monitors under Desk's side screens, a little
++nearer and leaning back, for messages and system monitors.
++
++Desk's usual mode ignores the head's pitch, which keeps text steady, so the
++lower row is reached with a switch instead: look down past a small angle and
++the view glides to it, look up and it glides back. All of it is plain
++arithmetic, so it can be tested without glasses."""
++
++import math
++
++import numpy as np
++
++from refract.core.render import raise_screen, rot_x, rot_y
++from refract.desk.gaze import step_back
++
++# of a side screen's height, by the name in the settings
++SHARES = {"half": 1 / 2, "two thirds": 2 / 3}
++GAP_DEG = 1.5               # between the rows
++MARGIN_DEG = 1.0            # below the lower row when looking at it
++HOLD_S = 0.12               # past the angle this long, so a nod is not enough
++GLIDE_S = 0.16              # time constant; settled after about three
++BACK = 0.5                  # share of the angle at which it glides back
++
++
++def size_px(res, share):
++    """The lower monitors' resolution: full width, part of the height, even."""
++    return int(res[0]), int(round(res[1] * share)) // 2 * 2
++
++
++def geometry(width, distance, aspect, nearer, share):
++    """(width, distance, degrees below) of the lower row, for side screens of
++    that width in metres. As wide to the eye as those, so a letter is the same
++    size on both."""
++    near = distance * (1.0 - nearer)
++    wide = width * near / distance
++    upper = math.atan2(width / aspect * 0.5, distance)
++    lower = math.atan2(width / aspect * share * 0.5, distance)
++    return wide, near, math.degrees(upper + lower) + GAP_DEG
++
++
++def view_down(width, distance, aspect, fov, below, share):
++    """Degrees to lower the view so that the whole lower row shows, and as
++    much of the upper one as still fits."""
++    half = math.degrees(math.atan2(width / aspect * share * 0.5, distance))
++    return min(below, max(0.0, below + half + MARGIN_DEG - fov * 0.5))
++
++
++def lean(yaw, distance, degrees):
++    """Model matrix tipping a screen_mesh() back about its own middle: its
++    top edge moves away from the wearer."""
++    middle = np.eye(4, dtype="f4")
++    middle[:3, 3] = (math.sin(yaw) * distance, 0.0, -math.cos(yaw) * distance)
++    home = np.eye(4, dtype="f4")
++    home[:3, 3] = -middle[:3, 3]
++    return (middle @ rot_y(-yaw) @ rot_x(-math.radians(degrees)) @ rot_y(yaw)
++            @ home)
++
++
++def place(yaw, distance, elevation, degrees, back=0.0):
++    """Model matrix of a lower screen; elevation in radians, `back` in metres
++    further away."""
++    return (raise_screen(yaw, elevation) @ step_back(yaw, back)
++            @ lean(yaw, distance, degrees))
++
++
++class LookDown:
++    """Which row is wanted, from how far the head points below the laptop's
++    middle. `at` runs from 0 (upper row) to 1 (lower), eased."""
++
++    def __init__(self):
++        self.reset()
++
++    def reset(self):
++        self.low = False
++        self.at = 0.0
++        self._since = 0.0
++
++    def update(self, down, threshold, dt, facing_side=True):
++        """down: degrees, or None without head tracking. facing_side: there is
++        a lower screen in front. In front of the real laptop there is none, and
++        looking down there is looking at the keyboard."""
++        wanted = self.low
++        if down is not None:
++            if self.low:
++                wanted = down > threshold * BACK
++            else:
++                wanted = facing_side and down > threshold
++        self._since = self._since + dt if wanted != self.low else 0.0
++        if self._since >= HOLD_S:
++            self.low, self._since = wanted, 0.0
++        goal = 1.0 if self.low else 0.0
++        self.at += (goal - self.at) * (1.0 - math.exp(-max(0.0, dt) / GLIDE_S))
++        if abs(goal - self.at) < 0.002:
++            self.at = goal
++        return self.at
 diff --git a/refract/desk/scene.py b/refract/desk/scene.py
-index f828235..dd4e444 100644
+index f828235..09c957d 100644
 --- a/refract/desk/scene.py
 +++ b/refract/desk/scene.py
-@@ -19,11 +19,12 @@ import time
+@@ -14,19 +14,25 @@ because rearranging the desktop kills a mirror stream (see enter()).
+ """
+ 
+ import math
++import os
++import shlex
++import subprocess
++import threading
+ import time
+ 
  import numpy as np
  
  from refract.core import displaymode
@@ -2038,13 +2307,18 @@ index f828235..dd4e444 100644
  from refract.core import fastblit
  from refract.core import settings as S
  from refract.core.backlight import Backlight
++from refract.core.head import rot_x as head_rot_x
  from refract.core.head import rot_y as head_rot_y
 -from refract.core.render import Scene, WorldScreen, rot_y
 +from refract.core.render import Scene, WorldScreen, raise_screen, rot_y
  from refract.core.vdisplay import VIRTUAL_PRODUCT, ScreenCapture
  from refract.core.vehicle import LaptopIMU
- from refract.desk import layout
-@@ -61,6 +62,12 @@ DEFAULTS = {
+-from refract.desk import layout
++from refract.desk import gaze, layout, lower
+ 
+ DEFAULTS = {
+     "distance": 1.2,          # metres from the eye
+@@ -61,6 +67,24 @@ DEFAULTS = {
      # sensor as the reference. Off by default -- outside a vehicle it would
      # cancel real head movement.
      "vehicle_mode": False,
@@ -2054,10 +2328,22 @@ index f828235..dd4e444 100644
 +    # Degrees the side screens sit above the reference gaze when yaw-only is
 +    # off: the laptop is low, and monitors beside it want to be higher.
 +    "side_height": 10.0,
++    # A second, shorter monitor under each side screen (refract.desk.lower)
++    "lower": False,
++    "lower_height": "two thirds",       # of a side screen: lower.SHARES
++    "lower_nearer": 0.15,     # share of the distance it is closer
++    "lower_lean": 12.0,       # degrees its top edge tips away
++    "look_down": 9.0,         # degrees of looking down that switch to it
++    # The screen looked at stands out: the others dim and step back
++    "draw_in": False,
++    "others_fade": 0.6,       # their brightness
++    "others_back": 0.12,      # share of the distance they step back
++    "gaze_keyboard": False,   # and the keyboard goes to it
++    "lower_command": "",      # run when it appears: to fill it with programs
  }
  
  # Layout presets: how far the head must turn to reach a side screen. In fill
-@@ -71,11 +78,34 @@ PRESETS = {
+@@ -71,11 +95,34 @@ PRESETS = {
      "wide": dict(fill=True, angle=0.0, spacing=2.0),
      "tight": dict(fill=True, angle=40.0, spacing=2.0),
      "compact": dict(fill=False, angle=0.0, spacing=2.0, width_deg=50.0),
@@ -2092,7 +2378,7 @@ index f828235..dd4e444 100644
  
  # UNVERIFIED sign: not yet checked in a moving vehicle. If "Cancel vehicle
  # motion" makes the panning worse instead of steadier, flip it to -1.0.
-@@ -135,6 +165,9 @@ CONTENT_HZ_FOCUS = 0.0      # 0 = every frame
+@@ -135,6 +182,9 @@ CONTENT_HZ_FOCUS = 0.0      # 0 = every frame
  CONTENT_HZ_IDLE = 0.0       # with the C fast path
  CONTENT_HZ_IDLE_SLOW = 15.0  # the Python path
  
@@ -2102,7 +2388,7 @@ index f828235..dd4e444 100644
  
  class DeskScene(Scene):
      name = "desk"
-@@ -154,10 +187,14 @@ class DeskScene(Scene):
+@@ -154,10 +204,20 @@ class DeskScene(Scene):
          self.failed = None
          self._dirty = True
          self._saved_positions = None      # restored when Desk exits
@@ -2114,10 +2400,16 @@ index f828235..dd4e444 100644
 +        self.panel_deg = None             # laptop's width, seen by camera
 +        self.elevation = 0.0              # radians, side screens, see render
 +        self.panel_elevation = 0.0        # ...and the laptop itself
++        self.lower = []                   # [(screen, side screen's index)]
++        self.look = lower.LookDown()
++        self.gaze = gaze.Gaze()
++        self._lower_deg = self._view_deg = 0.0      # see _rebuild()
++        self.lower_frames = [0, 0]
++        self._restart = False
          self.carousel_target = 0.0
          # frames put on each screen (a static monitor stops sending buffers
          # once painted, so "has it ever had content?" is the health check)
-@@ -193,14 +230,20 @@ class DeskScene(Scene):
+@@ -193,14 +253,20 @@ class DeskScene(Scene):
  
      def apply_preset(self, app, name):
          """Set the layout rows a preset stands for. "custom" changes nothing."""
@@ -2142,7 +2434,7 @@ index f828235..dd4e444 100644
              if "width_deg" in spec:
                  cfg["size"] = round(2.0 * self._cfg("distance") * math.tan(
                      math.radians(spec["width_deg"]) * 0.5), 2)
-@@ -210,13 +253,27 @@ class DeskScene(Scene):
+@@ -210,13 +276,27 @@ class DeskScene(Scene):
          self._dirty = True
          self._say("layout: %s" % dict(PRESET_OPTIONS)[name], secs=2.0)
  
@@ -2171,7 +2463,7 @@ index f828235..dd4e444 100644
  
          def set_follow(app, value):
              if not value:
-@@ -238,7 +295,8 @@ class DeskScene(Scene):
+@@ -238,7 +318,8 @@ class DeskScene(Scene):
              self._say(msg, secs=3.0)
  
          def reset(app):
@@ -2181,17 +2473,35 @@ index f828235..dd4e444 100644
              app.config_dirty = True
              self.follow_yaw = 0.0
              self.vehicle.calibrating = False
-@@ -273,6 +331,9 @@ class DeskScene(Scene):
+@@ -273,6 +354,27 @@ class DeskScene(Scene):
                        default=self._detect_preset(), options=PRESET_OPTIONS,
                        on_change=lambda app, value: self.apply_preset(
                            app, value)),
 +            S.Setting("Save to '%s'" % dict(PRESET_OPTIONS)[target_preset(
 +                          self.app.config.get("desk", {}) if self.app else {})],
 +                      S.ACTION, run=self.save_preset),
++            S.Setting("Lower screens", S.BOOL, key="lower", section="desk",
++                      default=DEFAULTS["lower"], available=hypr.active(),
++                      on_change=self._set_lower),
++        ] + ([
++            S.Setting("Lower screens height", S.ENUM, key="lower_height",
++                      section="desk", default=DEFAULTS["lower_height"],
++                      options=tuple((name, name) for name in lower.SHARES),
++                      on_change=self._set_lower),
++            S.Setting("Look down to switch", S.FLOAT, key="look_down",
++                      section="desk", default=DEFAULTS["look_down"],
++                      lo=4.0, hi=25.0, step=1.0, unit=" deg"),
++            S.Setting("Lower screens lean", S.FLOAT, key="lower_lean",
++                      section="desk", default=DEFAULTS["lower_lean"],
++                      lo=-10.0, hi=45.0, step=2.0, unit=" deg"),
++            S.Setting("Lower screens nearer", S.FLOAT, key="lower_nearer",
++                      section="desk", default=DEFAULTS["lower_nearer"],
++                      lo=0.0, hi=0.4, step=0.05, on_change=rebuild),
++        ] if self._cfg("lower") and hypr.active() else []) + [
              S.Setting("Distance", S.FLOAT, key="distance", section="desk",
                        default=DEFAULTS["distance"], lo=0.4, hi=6.0, step=0.1,
                        unit=" m", on_change=rebuild),
-@@ -290,6 +351,9 @@ class DeskScene(Scene):
+@@ -290,6 +392,9 @@ class DeskScene(Scene):
              S.Setting("Screen angle (0=auto)", S.FLOAT, key="angle",
                        section="desk", default=DEFAULTS["angle"], lo=0.0,
                        hi=110.0, step=5.0, unit=" deg", on_change=rebuild),
@@ -2201,7 +2511,7 @@ index f828235..dd4e444 100644
              S.Setting("Yaw only (steady)", S.BOOL, key="yaw_only",
                        section="desk", default=DEFAULTS["yaw_only"]),
              vehicle_row,
-@@ -303,12 +367,25 @@ class DeskScene(Scene):
+@@ -303,12 +408,50 @@ class DeskScene(Scene):
                        on_change=lambda app, value: (
                            self.backlight.blank() if value
                            else self.backlight.restore())),
@@ -2211,6 +2521,19 @@ index f828235..dd4e444 100644
              S.Setting("Match desktop layout", S.BOOL, key="arrange",
                        section="desk", default=DEFAULTS["arrange"],
                        on_change=lambda app, value: self._set_arrange(value)),
++            S.Setting("Draw in the screen I look at", S.BOOL, key="draw_in",
++                      section="desk", default=DEFAULTS["draw_in"]),
++        ] + ([
++            S.Setting("Others: brightness", S.FLOAT, key="others_fade",
++                      section="desk", default=DEFAULTS["others_fade"],
++                      lo=0.2, hi=1.0, step=0.1),
++            S.Setting("Others: step back", S.FLOAT, key="others_back",
++                      section="desk", default=DEFAULTS["others_back"],
++                      lo=0.0, hi=0.4, step=0.04),
++        ] if self._cfg("draw_in") else []) + [
++            S.Setting("Keyboard follows my gaze", S.BOOL, key="gaze_keyboard",
++                      section="desk", default=DEFAULTS["gaze_keyboard"],
++                      available=hypr.active()),
              S.Setting("Reset layout", S.ACTION, run=reset),
          ]
  
@@ -2224,10 +2547,32 @@ index f828235..dd4e444 100644
 +            self.mcap.stop()
 +            self.mcap = None
 +
++    def _share(self):
++        return lower.SHARES.get(self._cfg("lower_height"), 2 / 3)
++
++    def _set_lower(self, app, _value):
++        # monitors come and go with this, so start over, but from update()
++        if not self.started:
++            return
++        wanted = lower.size_px(self._cfg("res"), self._share()) \
++            if self._cfg("lower") else None
++        now = tuple(self.lower[0][0].size_px) if self.lower else None
++        self._restart = wanted != now
++
      # -- desktop monitor arrangement --------------------------------------
  
      def _set_arrange(self, wanted):
-@@ -345,6 +422,28 @@ class DeskScene(Scene):
+@@ -325,7 +468,8 @@ class DeskScene(Scene):
+                 if not all(order):
+                     return
+                 park = [displaymode.glasses_connector()]
+-                positions = layout.plan_positions(current, order, park=park)
++                positions = layout.plan_positions(current, order, park=park,
++                                                  below=self._below(current))
+                 self._apply_layout(positions)
+                 print("  desk arrange : %s" % "  ".join(
+                     "%s@(%d,%d)" % (c, p[0], p[1]) for c, p in sorted(
+@@ -345,6 +489,29 @@ class DeskScene(Scene):
          except Exception as e:                          # noqa: BLE001
              print("  desk arrange failed: %s" % e, flush=True)
  
@@ -2245,7 +2590,8 @@ index f828235..dd4e444 100644
 +            glasses = displaymode.glasses_connector()
 +            if not glasses or not all(order):
 +                return
-+            positions = layout.plan_positions(current, order, park=[glasses])
++            positions = layout.plan_positions(current, order, park=[glasses],
++                                              below=self._below(current))
 +            if displaymode_hypr.plan_moves(current, positions):
 +                print("  desk arrange : positions changed, restoring",
 +                      flush=True)
@@ -2256,17 +2602,63 @@ index f828235..dd4e444 100644
      def _restore_positions(self):
          """Put the real monitors back where `_saved_positions` found them,
          without tripping Mutter's "Logical monitors not adjacent" rejection.
-@@ -380,7 +479,8 @@ class DeskScene(Scene):
+@@ -374,13 +541,21 @@ class DeskScene(Scene):
+         if self.app:
+             self.app.reassert_output_soon()
+ 
++    @staticmethod
++    def _below(current):
++        """{lower monitor: the side screen it hangs under}"""
++        return {row[0]: row[0].replace("-lower", "") for row in current
++                if row[0].startswith("refract-lower-")}
++
+     def _connector_order(self):
+         """The connectors behind each 3D screen, left to right."""
+         # Mutter names its virtual outputs Meta-*, KWin names portal ones
          # Virtual-* (after the requesting app; see displaymode_kde on why
          # they can also carry an @id suffix).
          virtuals = [row[0] for row in displaymode.logical_layout()
 -                    if row[0].lower().startswith(("meta", "virtual"))]
 +                    if row[0].lower().startswith(("meta", "virtual",
-+                                                "refract-"))]
++                                                "refract-"))
++                    and not row[0].startswith("refract-lower-")]
          order = []
          vi = 0
          for i in range(len(self.screens)):
-@@ -493,20 +593,41 @@ class DeskScene(Scene):
+@@ -426,14 +601,22 @@ class DeskScene(Scene):
+                                             distance=self._cfg("distance"),
+                                             curve=self._cfg("curve"),
+                                             mipmaps=True))
++        specs = [("virtual", res), ("virtual", res)]
++        self.lower = []
++        if self._cfg("lower") and hypr.active():
++            small = lower.size_px(res, self._share())
++            specs += [("virtual", small), ("virtual", small)]
++            self.lower = [(WorldScreen(app, small, curve=self._cfg("curve"),
++                                       mipmaps=True), i) for i in (0, 2)]
++        self.look.reset()
++        self.gaze.reset()
+         self._rebuild()
+ 
+         # Order matters: rearranging the desktop kills a RecordMonitor (mirror)
+         # stream for good, while RecordVirtual streams survive. So: virtual
+         # monitors first, arrange the layout, THEN start the mirror (in
+         # update()). Any later re-arrange restarts the mirror too.
+-        self.cap = ScreenCapture([("virtual", res), ("virtual", res)],
+-                                 capture=True)
++        self.cap = ScreenCapture(specs, capture=True)
+         try:
+             self.cap.start()
+         except Exception as e:                          # noqa: BLE001
+@@ -461,6 +644,7 @@ class DeskScene(Scene):
+             self.cap.stop()
+             self.cap = None
+         self.screens = []
++        self.lower = []
+         # a resume from park must redo the whole bring-up
+         self.started = False
+         self._last_content = [0.0, 0.0, 0.0]
+@@ -493,20 +677,41 @@ class DeskScene(Scene):
          head turn to its neighbour. An explicit angle tightens the arc; the
          screens then overlap, and the off-centre ones are pushed slightly
          further out so the one you face occludes them cleanly.
@@ -2309,7 +2701,27 @@ index f828235..dd4e444 100644
          for i, screen in enumerate(self.screens):
              yaw = (i - (n - 1) / 2.0) * step
              # depth-stagger only when they overlap, so the focused screen
-@@ -530,6 +651,8 @@ class DeskScene(Scene):
+@@ -515,6 +720,19 @@ class DeskScene(Scene):
+                             else 0.0)
+             screen.set_geometry(width_m=width, distance=d, yaw=yaw,
+                                 curve=self._cfg("curve"))
++        if self.lower:
++            aspect = self.screens[0].size_px[0] / float(
++                self.screens[0].size_px[1])
++            wide, near, self._lower_deg = lower.geometry(
++                width, distance, aspect, self._cfg("lower_nearer"),
++                self._share())
++            self._view_deg = lower.view_down(width, distance, aspect,
++                                             self.app.fov, self._lower_deg,
++                                             self._share())
++            for screen, i in self.lower:
++                screen.set_geometry(width_m=wide, distance=near,
++                                    yaw=self.screens[i]._geom["yaw"],
++                                    curve=self._cfg("curve"))
+         self._dirty = False
+ 
+     def _source(self, screen_index):
+@@ -530,6 +748,8 @@ class DeskScene(Scene):
          if self.mcap:
              self.mcap.stop()
              self.mcap = None
@@ -2318,15 +2730,120 @@ index f828235..dd4e444 100644
          try:
              self.mcap = ScreenCapture([("monitor", self.mirror_connector)],
                                        capture=True)
-@@ -598,6 +721,7 @@ class DeskScene(Scene):
+@@ -567,6 +787,10 @@ class DeskScene(Scene):
+     # -- frame ------------------------------------------------------------
+ 
+     def update(self, app, dt):
++        if self._restart:
++            self._restart = False
++            self.exit(app)
++            self.enter(app)
+         if self.failed:
+             app.status.set_lines(["Refract Desk: %s" % self.failed,
+                                   "Esc  menu, to quit"])
+@@ -597,7 +821,10 @@ class DeskScene(Scene):
+             self._apply_stored(app)
              self._start_mirror()
              self._report_layout()
++            if self.lower:
++                self._fill_lower()
  
 +        self._hold_arrangement()
          if self._dirty:
              self._rebuild()
  
-@@ -650,7 +774,11 @@ class DeskScene(Scene):
+@@ -609,48 +836,68 @@ class DeskScene(Scene):
+             if hz > 0.0 and now - self._last_content[i] < 1.0 / hz:
+                 continue
+             src, idx = self._source(i)
+-            if not src:
+-                continue
+-
+-            # Fast path: the frame goes from the PipeWire buffer into the
+-            # texture in C, without PyGObject copying 8 MB through a `bytes`.
+-            # Anything it cannot handle falls through to the path below, and
+-            # a hard failure retires it for the rest of the run.
+-            if self._fast:
+-                rc, gw, gh = src.blit_into(idx, screen.tex.glo,
+-                                           *screen.size_px)
+-                if rc == fastblit.OK:
+-                    screen.uploaded()
+-                    self._last_content[i] = now
+-                    self.frames_written[i] += 1
+-                    continue
+-                if rc == fastblit.NO_FRAME:
+-                    continue
+-                if rc == fastblit.ERR_SIZE and gw > 0 and gh > 0:
+-                    # the frame carries its real size: adopt it, take the
+-                    # next one
+-                    screen.resize((gw, gh))
+-                    self._dirty = True
+-                    continue
+-                self._fast = False
+-                self._fast_retired = rc
+-
+-            got = src.latest(idx)
+-            if not got:
+-                continue
+-            self._last_content[i] = now
+-            data, gw, gh = got
+-            if (gw, gh) != tuple(screen.size_px):
++            if src and self._show(screen, src, idx):
++                self._last_content[i] = now
++                self.frames_written[i] += 1
++        for i, (screen, _side) in enumerate(self.lower):
++            if self._show(screen, self.cap, 2 + i):
++                self.lower_frames[i] += 1
++        self._steer(app, dt)
++
++    def _fill_lower(self):
++        command = shlex.split(self._cfg("lower_command") or "")
++        if not command:
++            return
++        try:
++            subprocess.Popen([os.path.expanduser(command[0])] + command[1:],
++                             start_new_session=True,
++                             stdin=subprocess.DEVNULL)
++        except OSError as e:
++            print("  lower screens: %s" % e, flush=True)
++
++    def _show(self, screen, src, idx):
++        """Put a monitor's newest picture on its screen. True if there was one.
++
++        Fast path: the frame goes from the PipeWire buffer into the texture in
++        C, without PyGObject copying 8 MB through a `bytes`. Anything it cannot
++        handle falls through to the path below, and a hard failure retires it
++        for the rest of the run."""
++        if self._fast:
++            rc, gw, gh = src.blit_into(idx, screen.tex.glo, *screen.size_px)
++            if rc == fastblit.OK:
++                screen.uploaded()
++                return True
++            if rc == fastblit.NO_FRAME:
++                return False
++            if rc == fastblit.ERR_SIZE and gw > 0 and gh > 0:
++                # the frame carries its real size: adopt it, take the next one
+                 screen.resize((gw, gh))
+                 self._dirty = True
+-            screen.write(data)
+-            self.frames_written[i] += 1
++                return False
++            self._fast = False
++            self._fast_retired = rc
++
++        got = src.latest(idx)
++        if not got:
++            return False
++        data, gw, gh = got
++        if (gw, gh) != tuple(screen.size_px):
++            screen.resize((gw, gh))
++            self._dirty = True
++        screen.write(data)
++        return True
+ 
++    def _steer(self, app, dt):
++        """Where the screens are, by where the head points."""
+         # follow: the screens stay put until the head turns past the
          # threshold, then ease after it
          rot = app.head_rot()
          head_yaw = head_yaw_deg(rot)
@@ -2339,7 +2856,66 @@ index f828235..dd4e444 100644
              threshold = self._cfg("follow_threshold")
              delta = head_yaw - self.follow_yaw
              if abs(delta) > threshold:
-@@ -688,6 +816,20 @@ class DeskScene(Scene):
+@@ -665,6 +912,58 @@ class DeskScene(Scene):
+         else:
+             self.carousel = self.carousel_target
+ 
++        # only in the steady mode: in the other the head's own pitch does it
++        if self.lower and self._cfg("yaw_only"):
++            side = (self._focused_index(app) != self.mirror_index
++                    or not self._cfg("passthrough"))
++            self.look.update(app.head.down_deg() if app.head else None,
++                             self._cfg("look_down"), dt, facing_side=side)
++        else:
++            self.look.reset()
++        self.gaze.update(self._looking_at(app), dt)
++        if self._cfg("gaze_keyboard") and hypr.active() \
++                and not app.hud.open:
++            on = self.gaze.keyboard()
++            if on is not None:
++                self._keyboard_to(on)
++
++    def _looking_at(self, app):
++        """(column, lower row?) of the screen in front of the wearer."""
++        if not self.screens:
++            return None
++        column = gaze.nearest(
++            [math.degrees(s._geom["yaw"]) - self.follow_yaw - self.carousel
++             for s in self.screens], head_yaw_deg(app.head_rot()),
++            self.gaze.on[0] if self.gaze.on else None)
++        low = self.look.low
++        if self.lower and not self._cfg("yaw_only"):
++            down = app.head.down_deg() if app.head else None
++            low = down is not None and down > self._lower_deg * 0.5
++        # there is none under the middle one
++        return column, bool(low and any(i == column for _, i in self.lower))
++
++    def _keyboard_to(self, on):
++        column, low = on
++        name = (self.mirror_connector if column == self.mirror_index else
++                "refract-%s%s" % ("lower-" if low else "",
++                                  "left" if column == 0 else "right"))
++
++        def focus():
++            try:
++                hypr.focus_monitor(name)
++            except RuntimeError as e:
++                print("  gaze: %s" % e, flush=True)
++        # hyprctl takes a few milliseconds, which would cost a frame
++        threading.Thread(target=focus, daemon=True).start()
++
++    def _stand_out(self, name, distance):
++        """(brightness, metres back) of a screen."""
++        if not self._cfg("draw_in"):
++            return 1.0, 0.0
++        dim, back = gaze.look(self.gaze.level(name), self._cfg("others_fade"),
++                              self._cfg("others_back"))
++        return dim, back * distance
++
+     def _report_layout(self):
+         """Print where the compositor actually put the monitors.
+ 
+@@ -688,6 +987,20 @@ class DeskScene(Scene):
          if self.failed or not self.screens:
              return
          world = rot_y(math.radians(self.follow_yaw + self.carousel))
@@ -2360,8 +2936,13 @@ index f828235..dd4e444 100644
          rot = app.head_rot()
          if self._cfg("yaw_only"):
              # vehicle compensation only composes cleanly once pitch and roll
-@@ -699,9 +841,15 @@ class DeskScene(Scene):
+@@ -697,11 +1010,32 @@ class DeskScene(Scene):
+                     and not self.vehicle.calibrating):
+                 vehicle_yaw = VEHICLE_YAW_SIGN * self.vehicle.integrator.yaw_deg
              rot = yaw_only(rot, offset_deg=-vehicle_yaw)
++            if self.look.at:
++                rot = rot @ head_rot_x(-math.radians(self._view_deg
++                                                     * self.look.at))
          mvp = app.mvp(eye, world=world, rot=rot)
          smooth = bool(self._cfg("smooth"))
 -        for screen in self.screens:
@@ -2373,12 +2954,24 @@ index f828235..dd4e444 100644
 +            lift = elevation
 +            if level and i == self.mirror_index and app.head:
 +                lift = app.head.elevation()      # stays on the laptop
-+            screen.render(mvp @ raise_screen(screen._geom["yaw"], lift)
-+                          if lift else mvp)
++            model = mvp
++            if lift:
++                model = model @ raise_screen(screen._geom["yaw"], lift)
++            dim, back = self._stand_out((i, False), screen._geom["distance"])
++            if back:
++                model = model @ gaze.step_back(screen._geom["yaw"], back)
++            screen.render(model, dim)
++        for screen, side in self.lower:
++            screen.smooth = smooth
++            dim, back = self._stand_out((side, True), screen._geom["distance"])
++            screen.render(mvp @ lower.place(
++                screen._geom["yaw"], screen._geom["distance"],
++                elevation - math.radians(self._lower_deg),
++                self._cfg("lower_lean"), back), dim)
  
      # -- input ------------------------------------------------------------
  
-@@ -767,6 +915,20 @@ class DeskScene(Scene):
+@@ -767,6 +1101,20 @@ class DeskScene(Scene):
                  self.follow_yaw = 0.0
              app.config_dirty = True
              self._say("follow %s" % ("on" if cfg["follow"] else "off"))
@@ -2604,7 +3197,7 @@ index 0000000..860a085
 +            d.text((x + w - 10, top + 16), "+/- %.0f" % span, font=_font(20),
 +                   anchor="rm", fill=theme.MUTED)
 diff --git a/refract/shell/globalsettings.py b/refract/shell/globalsettings.py
-index 1e5677d..ed48e6e 100644
+index 1e5677d..7e7d3bc 100644
 --- a/refract/shell/globalsettings.py
 +++ b/refract/shell/globalsettings.py
 @@ -7,11 +7,18 @@ Built fresh on each open so availability tracks reality (no IMU running
@@ -2672,12 +3265,14 @@ index 1e5677d..ed48e6e 100644
          # the glasses' extended report (msgId 0x53): raw accelerometer +
          # gyro, which the reliable temple-tap detector needs. Head tracking
          # is the same either way.
-@@ -63,6 +95,8 @@ def global_schema(app):
+@@ -63,6 +95,10 @@ def global_schema(app):
                  default=4.0, lo=3.0, hi=60.0, step=1.0, unit=" s",
                  on_change=_set_recenter_after),
          Setting("Recenter now", ACTION, run=_recenter_now, available=has_imu),
 +        Setting("VR browser (twice: logs out)", ACTION,
 +                run=_vr_browser, available=os.path.exists(VR_SESSION)),
++        # in the upper right corner of the view, see refract.shell.notices
++        Setting("Notifications in view", BOOL, key="notices", default=True),
          Setting("HUD key", INFO, text=hud_keys),
          Setting("Triple head-bob opens HUD", BOOL, key="head_bob",
                  default=True, available=has_imu),
@@ -2969,6 +3564,307 @@ index 95a76b3..bad4d74 100644
          rects.append((index, "main", 0, left / w, y / h, right / w,
                        (y + rh) / h))
          return y + rh + 10
+diff --git a/refract/shell/notices.py b/refract/shell/notices.py
+new file mode 100644
+index 0000000..a54edab
+--- /dev/null
++++ b/refract/shell/notices.py
+@@ -0,0 +1,295 @@
++"""Desktop notifications in the upper right corner of the wearer's view,
++whatever screen they are looking at.
++
++The desktop's own notification service goes on as before: this only listens in
++on the session bus. Its popups are sent to the laptop's panel, where they can
++be clicked, if the service is SwayNC, whose "do not disturb" is honoured too."""
++
++import collections
++import html
++import math
++import re
++import shutil
++import subprocess
++import threading
++import time
++import unicodedata
++
++import numpy as np
++
++from refract.core import theme
++from refract.core.render import Overlay, _font
++
++NAME = "org.freedesktop.Notifications"
++RULE = ("type='method_call',interface='%s',member='Notify'" % NAME)
++LOW, NORMAL, CRITICAL = 0, 1, 2
++SECONDS = {LOW: 4.0, NORMAL: 7.0, CRITICAL: 14.0}
++SHOWN = 3                       # at once; the rest wait for a place
++FADE_S = 0.25
++SIZE = (640, 480)               # pixels of the picture, for SHOWN cards
++CARD_H, GAP = 150, 10
++WIDTH = 0.62                    # share of half the view, as is TOP
++TOP, EDGE = 0.93, 0.04
++
++Note = collections.namedtuple("Note", "app title body urgency seconds key")
++
++
++def clean(text, limit):
++    """Plain text for drawing: no markup, control codes or pictographs, which
++    the font lacks."""
++    text = html.unescape(re.sub(r"<[^<>]*>", "", str(text or "")))
++    text = "".join(" " if c.isspace() else c for c in text
++                   if c.isspace() or not (
++                       ord(c) >= 0x1F000 or 0xFE00 <= ord(c) <= 0xFE0F
++                       or unicodedata.category(c)[0] == "C"))
++    text = " ".join(text.split())
++    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
++
++
++def note(args):
++    """A Note from the arguments of Notify, or None if there is nothing to
++    read in it."""
++    app, replaces, _icon, title, body, _actions, hints, timeout = args
++    urgency = hints.get("urgency", NORMAL)
++    urgency = urgency if urgency in SECONDS else NORMAL
++    title, body = clean(title, 80), clean(body, 240)
++    if not (title or body):
++        return None
++    seconds = SECONDS[urgency]
++    if timeout and timeout > 0:
++        seconds = min(max(timeout / 1000.0, 3.0), 20.0)
++    app = clean(app, 30)
++    # a later one with the same key takes the place of the first
++    tag = (hints.get("x-canonical-private-synchronous")
++           or hints.get("x-dunst-stack-tag"))
++    key = (app, tag or replaces) if tag or replaces else (app, title)
++    return Note(app, title or body, body if title else "", urgency, seconds,
++                key)
++
++
++class Queue:
++    """What is on show and since when. `now` is passed in, for the tests."""
++
++    def __init__(self):
++        self.shown = []             # [[note, start, end]]
++        self.waiting = collections.deque(maxlen=20)
++
++    def add(self, n, now):
++        for row in self.shown:
++            if row[0].key == n.key:
++                row[0], row[2] = n, now + n.seconds
++                return
++        self.waiting = collections.deque(
++            (w for w in self.waiting if w.key != n.key), maxlen=20)
++        (self.waiting.appendleft if n.urgency == CRITICAL
++         else self.waiting.append)(n)
++        self.step(now)
++
++    def step(self, now):
++        self.shown = [r for r in self.shown if now < r[2]]
++        while self.waiting and len(self.shown) < SHOWN:
++            n = self.waiting.popleft()
++            self.shown.append([n, now, now + n.seconds])
++
++    def clear(self):
++        self.shown, self.waiting = [], collections.deque(maxlen=20)
++
++    def look(self, now):
++        """[(note, opacity in 16 steps)], also what decides on redrawing."""
++        return [(n, round(16 * max(0.0, min(1.0, (now - start) / FADE_S,
++                                            (end - now) / FADE_S))))
++                for n, start, end in self.shown]
++
++
++def place(fov, aspect, ipd, depth):
++    """Where the picture goes, as (x0, y0, x1, y1) of the view, -1..1: as far
++    right as BOTH eyes can see it at that depth. Nearer things sit further to
++    the right for the left eye."""
++    half = math.tan(math.radians(fov) * 0.5) * aspect * depth
++    right = 1.0 - EDGE - ipd * 0.5 / half
++    height = WIDTH * aspect * SIZE[1] / SIZE[0]
++    return right - WIDTH, TOP - height, right, TOP
++
++
++def wrap(text, font, width, lines):
++    out, line = [], ""
++    for word in text.split():
++        longer = (line + " " + word).strip()
++        if font.getlength(longer) <= width or not line:
++            line = longer
++        else:
++            out.append(line)
++            line = word
++    out.append(line)
++    if len(out) > lines:
++        out = out[:lines]
++        out[-1] += " …"
++    for i, line in enumerate(out):          # also words that are too long
++        while line and font.getlength(line) > width:
++            line = line.rstrip("… ")[:-1] + "…"
++            if line == "…":
++                break
++        out[i] = line
++    return out
++
++
++def picture(rows):
++    """The cards, newest at the bottom."""
++    from PIL import Image, ImageDraw
++    img = Image.new("RGBA", SIZE, (0, 0, 0, 0))
++    y = 0
++    for n, level in rows:
++        card = Image.new("RGBA", (SIZE[0], CARD_H), (0, 0, 0, 0))
++        d = ImageDraw.Draw(card)
++        edge = theme.ERROR if n.urgency == CRITICAL else theme.EDGE
++        d.rounded_rectangle([1, 1, SIZE[0] - 2, CARD_H - 2], radius=18,
++                            fill=theme.BG, outline=edge, width=3)
++        room = SIZE[0] - 44
++        d.text((22, 24), n.app or "Notification", font=_font(20), anchor="lm",
++               fill=edge[:3] + (255,))
++        title = _font(28)
++        d.text((22, 58), wrap(n.title, title, room, 1)[0], font=title,
++               anchor="lm", fill=theme.TEXT)
++        for i, line in enumerate(wrap(n.body, _font(22), room, 2)):
++            d.text((22, 93 + i * 30), line, font=_font(22), anchor="lm",
++                   fill=theme.MUTED)
++        if level < 16:
++            card.putalpha(card.getchannel("A").point(
++                lambda a: a * level // 16))
++        img.paste(card, (0, y))
++        y += CARD_H + GAP
++    return np.asarray(img, dtype=np.uint8)
++
++
++class Listener:
++    """Hands over every Notify call made on the session bus. `got` is called
++    on GDBus's own thread."""
++
++    def __init__(self, got):
++        from gi.repository import Gio, GLib
++        self._got = got
++        flags = Gio.DBusConnectionFlags
++        self.bus = Gio.DBusConnection.new_for_address_sync(
++            Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None),
++            flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION,
++            None, None)
++        self.bus.set_exit_on_close(False)
++        self._ours = self.bus.get_unique_name()
++        self._listening = False
++        self.bus.add_filter(self._filter, None)
++        self.bus.call_sync(
++            "org.freedesktop.DBus", "/org/freedesktop/DBus",
++            "org.freedesktop.DBus.Monitoring", "BecomeMonitor",
++            GLib.Variant("(asu)", ([RULE], 0)), None,
++            Gio.DBusCallFlags.NONE, 3000, None)
++        self._listening = True
++
++    def _filter(self, _bus, message, incoming, _data):
++        if not incoming or message.get_destination() == self._ours:
++            return message
++        # none of it is for us, and a monitor that answers is thrown out
++        try:
++            if message.get_member() == "Notify" \
++                    and message.get_interface() == NAME:
++                self._got(message.get_body().unpack())
++        except Exception as e:                            # noqa: BLE001
++            print("  notices: %s" % e, flush=True)
++        return None
++
++    def close(self):
++        try:
++            self.bus.close_sync(None)
++        except Exception:                                 # noqa: BLE001
++            pass
++
++
++def _swaync(*args):
++    try:
++        return subprocess.run(["swaync-client"] + list(args), text=True,
++                              capture_output=True, timeout=3).stdout.strip()
++    except (OSError, subprocess.TimeoutExpired):
++        return ""
++
++
++class Notices:
++    def __init__(self, app, listener=Listener):
++        self.app = app
++        self.overlay = Overlay(app, SIZE)
++        self.queue = Queue()
++        self._make = listener
++        self._listener = None
++        self._failed = False
++        self._arrived = collections.deque(maxlen=20)
++        self._has_swaync = shutil.which("swaync-client") is not None
++        self._moved = None          # monitor its popups were sent to
++        self._key = None
++
++    def wanted(self):
++        return bool(self.app.config.get("global", {}).get("notices", True))
++
++    def _on_notify(self, args):
++        """On the bus thread: a slow answer here holds up nothing."""
++        n = note(args)
++        if n is None:
++            return
++        if n.urgency != CRITICAL and self._has_swaync \
++                and _swaync("--get-dnd") == "true":
++            return
++        self._arrived.append(n)
++
++    def update(self, now):
++        """Once a frame."""
++        if self.wanted() and not self.app.windowed:
++            if self._listener is None and not self._failed:
++                self._begin()
++        elif self._listener:
++            self.close()
++        while self._arrived:
++            self.queue.add(self._arrived.popleft(), now)
++        self.queue.step(now)
++
++    def _begin(self):
++        try:
++            self._listener = self._make(self._on_notify)
++        except Exception as e:                            # noqa: BLE001
++            self._failed = True
++            print("  notices: not available: %s" % e, flush=True)
++            return
++        if self._has_swaync:
++            threading.Thread(target=self._popups_to_laptop,
++                             daemon=True).start()
++
++    def _popups_to_laptop(self):
++        """Or they would also show on whichever side screen has the focus."""
++        from refract.core import displaymode
++        try:
++            name = next((o["connector"] for o in displaymode.list_outputs()
++                         if o["connector"].startswith(("eDP", "LVDS"))), None)
++        except Exception:                                 # noqa: BLE001
++            return
++        if name:
++            _swaync("--change-noti-monitor", name)
++            self._moved = name
++
++    def draw(self, eye, now):
++        rows = self.queue.look(now)
++        if not any(level for _, level in rows):
++            return
++        key = (theme.refresh(), tuple(rows))
++        if key != self._key:
++            self.overlay.set_image(picture(rows))
++            self._key = key
++        self.overlay.visible = True
++        app = self.app
++        self.overlay.draw(eye, place(app.fov, app.eye_w / float(app.eye_h),
++                                     app.ipd, app.ui_depth()))
++
++    def close(self):
++        if self._listener:
++            self._listener.close()
++            self._listener = None
++        self.queue.clear()
++        self._arrived.clear()
++        if self._moved:
++            self._moved = None
++            _swaync("--reload-config")      # which forgets the monitor
 diff --git a/tests/selftest.py b/tests/selftest.py
 index 223d244..7efcc55 100644
 --- a/tests/selftest.py
@@ -3107,6 +4003,72 @@ index 0000000..158459a
 +assert abs(after - seen) < 1e-6
 +assert abs(h.euler[2] - (-0.65 * i / HZ)) < 1e-6
 +print("drift: ok")
+diff --git a/tests/test_gaze.py b/tests/test_gaze.py
+new file mode 100644
+index 0000000..cf47687
+--- /dev/null
++++ b/tests/test_gaze.py
+@@ -0,0 +1,60 @@
++"""Drawing in the screen being looked at. No glasses needed."""
++import math
++import os
++import sys
++
++import numpy as np
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++from refract.desk import gaze                               # noqa: E402
++
++A = [-40.0, 0.0, 40.0]
++assert [gaze.nearest(A, v) for v in (-60, -21, -19, 5, 21, 50)] == [
++    0, 0, 1, 1, 2, 2]
++assert gaze.nearest(A, 21, current=1) == 1      # not back and forth
++assert gaze.nearest(A, 22, current=1) == 2
++assert gaze.nearest([170.0, -100.0], -175.0) == 0
++assert gaze.nearest([], 0.0) is None
++
++g = gaze.Gaze()
++
++
++def hold(target, seconds):
++    for _ in range(round(seconds * 60)):
++        g.update(target, 1 / 60)
++    return g
++
++
++L, M, R = (0, False), (1, False), (2, True)
++hold(M, 1)
++assert g.on == M and g.level(M) > 0.99 and g.level(L) == 0
++assert g.keyboard() is None, "nothing was looked at yet"
++hold(L, 0.05)
++assert g.on == M, "a passing glance does not count"
++hold(M, 0.05)
++hold(L, 0.05)
++assert g.on == M, "nor do several"
++hold(L, 0.3)
++assert g.on == L and g.keyboard() is None, "too soon for the keyboard"
++hold(L, 1)
++assert g.level(L) > 0.99 and g.level(M) < 0.01
++assert g.keyboard() == L and g.keyboard() is None, "once, not every frame"
++before = [g.level(R), g.level(L)]
++hold(R, 0.12)
++for _ in range(60):
++    g.update(R, 1 / 60)
++    now = [g.level(R), g.level(L)]
++    assert abs(now[0] - before[0]) < 0.35 and now[0] >= before[0] - 1e-9
++    before = now
++assert g.keyboard() == R
++
++# the one looked at is untouched, the others dimmer and further away
++assert gaze.look(1.0, 0.6, 0.12) == (1.0, 0.0)
++dim, back = gaze.look(0.0, 0.6, 0.12)
++assert abs(dim - 0.6) < 1e-9 and abs(back - 0.12) < 1e-9
++for yaw in (-0.7, 0.0, 0.7):
++    at = np.array([math.sin(yaw) * 0.4, 0.05, -math.cos(yaw) * 0.4, 1.0])
++    moved = gaze.step_back(yaw, 0.05) @ at
++    assert abs(math.hypot(moved[0], moved[2]) - 0.45) < 1e-5
++    assert abs(math.atan2(moved[0], -moved[2]) - yaw) < 1e-5
++print("gaze: ok")
 diff --git a/tests/test_laptop_lock.py b/tests/test_laptop_lock.py
 new file mode 100644
 index 0000000..1afbca1
@@ -3259,6 +4221,240 @@ index 0000000..1afbca1
 +            page.draw(img, ImageDraw.Draw(img), None, time.time())
 +            pages.append(img)
 +        assert len({p.tobytes() for p in pages}) == 4
+diff --git a/tests/test_lower.py b/tests/test_lower.py
+new file mode 100644
+index 0000000..33fb9c8
+--- /dev/null
++++ b/tests/test_lower.py
+@@ -0,0 +1,131 @@
++"""The lower row of monitors: where they are, and when the view goes there.
++No glasses needed."""
++import math
++import os
++import sys
++
++import numpy as np
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++from refract.core.head import Head, rot_x, rot_y            # noqa: E402
++from refract.core.render import perspective                 # noqa: E402
++from refract.desk import lower                              # noqa: E402
++from refract.desk.layout import plan_positions              # noqa: E402
++
++HALF, THIRDS = lower.SHARES["half"], lower.SHARES["two thirds"]
++assert lower.size_px((1920, 1080), HALF) == (1920, 540)
++assert lower.size_px((1920, 1080), THIRDS) == (1920, 720)
++assert lower.size_px((1366, 768), HALF) == (1366, 384)
++
++# -- monitors: each hangs under its own side screen, the glasses below all
++now = [("eDP-1", 0, 0, 1920, 1080), ("DP-2", 1920, 0, 3840, 1080),
++       ("refract-left", 5760, 0, 1920, 1080),
++       ("refract-right", 7680, 0, 1920, 1080),
++       ("refract-lower-left", 9600, 0, 1920, 540),
++       ("refract-lower-right", 11520, 0, 1920, 540)]
++order = ["refract-left", "eDP-1", "refract-right"]
++below = {"refract-lower-left": "refract-left",
++         "refract-lower-right": "refract-right"}
++at = plan_positions(now, order, park=["DP-2"], below=below)
++assert at["refract-lower-left"] == (at["refract-left"][0], 1080)
++assert at["refract-lower-right"] == (at["refract-right"][0], 1080)
++assert at["DP-2"][1] == 1620
++size = {n: (w, h) for n, _x, _y, w, h in now}
++names = list(at)
++for i, a in enumerate(names):
++    for b in names[i + 1:]:
++        assert (at[a][0] + size[a][0] <= at[b][0]
++                or at[b][0] + size[b][0] <= at[a][0]
++                or at[a][1] + size[a][1] <= at[b][1]
++                or at[b][1] + size[b][1] <= at[a][1]), (a, b, at)
++four = now[:4]
++assert plan_positions(four, order, park=["DP-2"]) == plan_positions(
++    four, order, park=["DP-2"], below={})
++
++# -- what the wearer sees, with the settings in use and with others
++FOV = 23.5
++
++
++def corners(model, wide, high, distance, yaw):
++    c = np.array([[x, y, 0, 1] for y in (high / 2, -high / 2)
++                  for x in (-wide / 2, wide / 2)], float)
++    turn = np.eye(4)
++    turn[:3, :3] = rot_y(-yaw)
++    turn[:3, 3] = (math.sin(yaw) * distance, 0, -math.cos(yaw) * distance)
++    return (model @ turn @ c.T).T[:, :3]
++
++
++for width, distance, yaw_deg, share in (
++        (0.3, 0.4, -40, HALF), (0.3, 0.4, 40, THIRDS), (0.3, 0.4, -40, THIRDS),
++        (0.35, 0.5, 45, HALF), (0.35, 0.5, 45, THIRDS), (1.15, 1.2, 77, HALF)):
++    yaw, aspect = math.radians(yaw_deg), 16 / 9
++    wide, near, deg = lower.geometry(width, distance, aspect, 0.15, share)
++    high = wide / aspect * share
++    assert near < distance
++    flat = corners(lower.place(yaw, near, -math.radians(deg), 0.0),
++                   wide, high, near, yaw)
++    leant = corners(lower.place(yaw, near, -math.radians(deg), 12.0),
++                    wide, high, near, yaw)
++    far = np.linalg.norm(leant, axis=1)
++    assert far[:2].min() > far[2:].max(), "the top must be further away"
++    assert abs(np.linalg.norm(flat, axis=1).ptp()
++               if hasattr(np.ndarray, "ptp")
++               else np.ptp(np.linalg.norm(flat, axis=1))) < 1e-5
++    assert np.allclose(flat.mean(0), leant.mean(0), atol=1e-5)
++    # level edges: it must not roll
++    assert abs(leant[0, 1] - leant[1, 1]) < 1e-5
++
++    # rows do not overlap, seen straight on
++    turn = rot_y(-yaw)
++    seen = (turn.T @ leant.T).T
++    upper_edge = -math.degrees(math.atan2(width / aspect / 2, distance))
++    top = math.degrees(math.atan2(seen[:2, 1].max(), -seen[:2, 2].mean()))
++    assert top < upper_edge - 0.5, (top, upper_edge)
++
++    # looking down: all of the lower row is in view, and some of the upper
++    down = lower.view_down(width, distance, aspect, FOV, deg, share)
++    if width / distance < 0.9:
++        view = turn @ rot_x(-math.radians(down))
++        proj = perspective(FOV, 1920 / 1080)
++        eye = (view.T @ leant.T).T
++        clip = (proj @ np.c_[eye, np.ones(4)].T).T
++        y = clip[:, 1] / clip[:, 3]
++        assert y.min() > -1.0 and y.max() < 1.0, y
++        assert upper_edge + down < FOV / 2 - 1.0 or down > 0
++        assert -down < 0 and -upper_edge < down + FOV / 2
++        # and it takes less than looking straight at it
++        assert down < deg
++
++# -- the switch
++look = lower.LookDown()
++
++
++def hold(down, seconds, side=True):
++    for _ in range(int(seconds * 60)):
++        look.update(down, 9.0, 1 / 60, side)
++    return look.at
++
++
++assert hold(0, 1) == 0 and hold(8.5, 2) == 0
++assert hold(12, 0.05) == 0 and hold(0, 1) == 0, "a nod is not enough"
++assert hold(12, 1.5) == 1
++assert hold(6, 2) == 1, "it must not flicker around the angle"
++assert hold(3, 1.5) == 0
++assert hold(25, 2, side=False) == 0, "that is the keyboard"
++hold(12, 1.5)
++assert hold(12, 1, side=False) == 1, "stays while passing the middle"
++assert hold(None, 1) == 1
++look.reset()
++last = 0.0
++for _ in range(60):
++    at_ = look.update(15, 9.0, 1 / 60)
++    assert 0 <= at_ - last < 0.12, "a jump"
++    last = at_
++
++# -- pitch comes from gravity, whatever way the head is turned
++h = Head()
++assert h.down_deg() is None
++h.euler = h.eref = (0.0, 47.0, 10.0)
++h.euler = (0.0, 57.0, -80.0)
++assert abs(h.down_deg() - 10.0) < 1e-9
++print("lower screens: ok")
+diff --git a/tests/test_notices.py b/tests/test_notices.py
+new file mode 100644
+index 0000000..f4f623e
+--- /dev/null
++++ b/tests/test_notices.py
+@@ -0,0 +1,91 @@
++"""Notifications in the wearer's view. No glasses needed.
++
++With --live also listens on the real session bus for a test notification."""
++import math
++import os
++import subprocess
++import sys
++import time
++
++import numpy as np
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++from refract.shell import notices as N                      # noqa: E402
++
++
++def args(app="App", title="Title", body="Body", hints=None, timeout=-1,
++         replaces=0):
++    return (app, replaces, "", title, body, [], hints or {}, timeout)
++
++
++# -- text
++assert N.clean("<b>Hi</b> &amp;\n  you\x1b[0m", 80) == "Hi & you[0m"
++assert N.clean("ok \U0001f600\ufe0f done", 80) == "ok done"
++assert N.clean("x" * 100, 10) == "x" * 9 + "…"
++assert N.clean(None, 5) == ""
++assert N.note(args(title="", body="")) is None
++assert N.note(args(title="", body="only")).title == "only"
++assert N.note(args(hints={"urgency": 2})).seconds == N.SECONDS[2]
++assert N.note(args(hints={"urgency": 9})).urgency == N.NORMAL
++assert N.note(args(timeout=60000)).seconds == 20.0
++assert N.note(args(timeout=0)).seconds == N.SECONDS[1]
++
++# -- at most three at once, the rest in turn, replacements in place
++q = N.Queue()
++for i in range(5):
++    q.add(N.note(args(title="n%d" % i)), 0.0)
++assert [r[0].title for r in q.shown] == ["n0", "n1", "n2"]
++q.add(N.note(args(title="urgent", hints={"urgency": 2})), 1.0)
++q.step(7.5)
++assert [r[0].title for r in q.shown] == ["urgent", "n3", "n4"]
++q.step(100.0)
++assert not q.shown and not q.waiting
++q.add(N.note(args(title="50%", hints={"x-dunst-stack-tag": "volume"})), 0.0)
++q.add(N.note(args(title="60%", hints={"x-dunst-stack-tag": "volume"})), 3.0)
++assert len(q.shown) == 1 and q.shown[0][0].title == "60%"
++q.step(8.0)
++assert q.shown, "a replacement starts its time again"
++for i in range(200):
++    q.add(N.note(args(title=str(i))), 8.0)
++assert len(q.shown) == 3 and len(q.waiting) <= 20
++levels = [q.look(8.0 + t)[-1][1] for t in (0.0, 0.1, 0.3)]
++assert levels[0] < levels[1] < levels[2] == 16
++
++# -- inside what both eyes see, in the upper right
++for depth in (0.36, 1.0, 5.0):
++    x0, y0, x1, y1 = N.place(23.5, 16 / 9, 0.063, depth)
++    half = math.tan(math.radians(23.5) / 2) * 16 / 9 * depth
++    shift = 0.0315 / half
++    assert x1 + shift < 1.0 and x0 - shift > -1.0 and x0 > 0 or depth < 0.4
++    assert x1 + shift < 1.0 and y1 < 1.0 and y0 > -1.0 and y1 > 0.9
++    # and nothing is stretched
++    assert abs((x1 - x0) * 16 / 9 / (y1 - y0) - N.SIZE[0] / N.SIZE[1]) < 1e-6
++
++# -- drawing: cards where they belong, long words cut, nothing below
++rows = [(N.note(args(title="W" * 80, body="word " * 60)), 16),
++        (N.note(args(hints={"urgency": 2})), 8)]
++img = N.picture(rows)
++assert img.shape == (N.SIZE[1], N.SIZE[0], 4)
++assert img[75, 5, 3] > 200 and 60 < img[N.CARD_H + N.GAP + 75, 300, 3] < 200
++assert img[2 * (N.CARD_H + N.GAP) + 5:, :, 3].max() == 0
++font = N._font(28)
++assert all(font.getlength(line) <= 300
++           for line in N.wrap("W" * 80 + " " + "ab " * 90, font, 300, 2))
++print("notices: ok")
++
++if "--live" in sys.argv:
++    got = []
++    listener = N.Listener(got.append)
++    time.sleep(0.3)
++    for i in range(3):
++        subprocess.run(["notify-send", "-a", "Refract test", "-t", "3000",
++                        "Test %d" % i, "In the corner of <b>your</b> view"],
++                       check=True)
++        time.sleep(0.4)
++    subprocess.run(["busctl", "--user", "call", "org.freedesktop.DBus", "/",
++                    "org.freedesktop.DBus.Peer", "Ping"], check=True)
++    assert [g[3] for g in got] == ["Test 0", "Test 1", "Test 2"], got
++    assert not listener.bus.is_closed(), "the bus threw us out"
++    assert N.note(got[0]).body == "In the corner of your view"
++    listener.close()
++    print("listening on the real bus: ok")
 diff --git a/tests/test_theme.py b/tests/test_theme.py
 new file mode 100644
 index 0000000..b7fbd73
