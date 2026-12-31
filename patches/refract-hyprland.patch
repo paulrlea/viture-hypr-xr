@@ -1,5 +1,5 @@
 diff --git a/refract/__main__.py b/refract/__main__.py
-index 0b00855..1a7842d 100644
+index 0b00855..ccaf7d8 100644
 --- a/refract/__main__.py
 +++ b/refract/__main__.py
 @@ -7,6 +7,9 @@ has to happen before the window is sized against it.
@@ -53,7 +53,7 @@ index 0b00855..1a7842d 100644
      ap.add_argument("--hud", action="store_true",
                      help="open the HUD at boot (for capture verification)")
      ap.add_argument("--capture", metavar="FILE",
-@@ -112,6 +133,11 @@ def main(argv=None):
+@@ -112,12 +133,18 @@ def main(argv=None):
      backlight.recover_stale()
  
      cfg = config_mod.load()
@@ -65,7 +65,14 @@ index 0b00855..1a7842d 100644
  
      # IMU first: the SBS switch re-enumerates the display, so it has to
      # happen before the window is sized against it.
-@@ -198,7 +224,6 @@ def main(argv=None):
+     head = None
+     if not a.no_imu:
+         head = Head()
++        head.filter_drift(bool(cfg["global"].get("drift_filter", True)))
+         head.log_all_mcu = a.log_mcu
+         try:
+             imu_hz = int(cfg["global"].get("imu_rate", 240))
+@@ -198,7 +225,6 @@ def main(argv=None):
              # squeezed half-image; do not start into that. The firmware
              # refuses set_3d now and then until the cable is reseated.
              import shutil
@@ -73,7 +80,7 @@ index 0b00855..1a7842d 100644
              if shutil.which("notify-send"):
                  subprocess.run(["notify-send", "-i", "refract", "Refract",
                                  msg], check=False)
-@@ -222,7 +247,20 @@ def main(argv=None):
+@@ -222,7 +248,20 @@ def main(argv=None):
      app.launch(FirstScene())
      if a.hud:
          app.hud.show()
@@ -97,10 +104,10 @@ index 0b00855..1a7842d 100644
  
 diff --git a/refract/core/beacon.py b/refract/core/beacon.py
 new file mode 100644
-index 0000000..88143cc
+index 0000000..57588bf
 --- /dev/null
 +++ b/refract/core/beacon.py
-@@ -0,0 +1,417 @@
+@@ -0,0 +1,500 @@
 +"""The laptop's infrared emitter as a beacon for tools/laptop-lock.py.
 +
 +The emitter beside the webcam (made for face login) is lit on alternate frames
@@ -122,12 +129,16 @@ index 0000000..88143cc
 +BLINK_HZ = 7.5
 +FRAMES = 18                 # 0.6 s at 30 fps: more than four blinks
 +MIN_AMPLITUDE = 40.0        # of 255; about 90 at arm's length
-+MIN_PURITY = 0.82           # share of the spot's change that is the blink
-+MIN_BASE = 0.65             # and that is at BLINK_HZ itself
++MIN_PURITY = 0.75           # share of the spot's change that is the blink:
++                            # a long exposure makes it 3 frames lit, 1 dark
++MIN_BASE = 0.55             # and that is at BLINK_HZ itself
 +CONTRAST = 35               # a dot against the bezel above and below it
 +REACH = 5                   # pixels a dot may stray from its path per frame
++STRAY = 12                  # levels of contrast a pixel off that path costs
 +GAP_MIN, GAP_MAX = 5, 34    # pixels from the webcam's light to the emitter
-+DARK = 100                  # the bezel is darker than this
++DARK = 100                  # the bezel is darker than this in a bright room
++DARK_MARGIN, DARK_MAX = 30, 165     # in a dim one the camera lifts it: go by
++                                    # its own level plus this, within reason
 +STRIP, STRIP_LIT = 20, 12   # pixels each side of a dot; how many may be lit
 +MAX_DOTS = 60
 +
@@ -216,16 +227,30 @@ index 0000000..88143cc
 +
 +class Emitter:
 +    """Keeps the emitter blinking, except while something else wants the
-+    laptop's cameras: streaming both starves the webcam of USB bandwidth."""
++    laptop's cameras: streaming both starves the webcam of USB bandwidth.
++
++    Some cameras put the light out after a few seconds while still streaming
++    and reporting it on (seen on a ThinkPad with Linux 7.3: 3 s after a rest,
++    less without one). The infrared picture tells, so watch that, and start
++    again after a rest."""
 +
 +    CHECK_S = 1.0
 +    RETRY_S = 10.0
++    REST_S = 3.0
++    DARK_S = 0.6                # no blink for this long: the light is out
++    START_S = 1.5               # what the camera may take to begin
++    PICTURE = (16, 9)           # all we look at
++    BLINK = 4                   # levels between a lit and an unlit frame
 +
 +    def __init__(self):
 +        self.found = find_emitter()
 +        self.process = None
 +        self.saved = None
 +        self.since = None            # monotonic time it started blinking
++        self.first = None            # the same, not counting rests
++        self.resting = False
++        self._lit = 0.0              # when it was last seen to blink
++        self._data = b""
 +        self.busy = False           # another program has the cameras
 +        self._next = 0.0
 +
@@ -234,15 +259,50 @@ index 0000000..88143cc
 +        """For the diagnostics page."""
 +        if not self.found:
 +            return "none"
-+        return "blinking" if self.on else "yielded" if self.busy else "off"
++        return ("blinking" if self.on else "yielded" if self.busy
++                else "resting" if self.resting else "off")
 +
 +    @property
 +    def on(self):
 +        return self.process is not None
 +
++    def lit_for(self, now=None):
++        """Seconds it has been in use, rests included; None if it is not."""
++        if self.first is None:
++            return None
++        return (time.monotonic() if now is None else now) - self.first
++
++    def _watch(self, now):
++        """Note whether the infrared picture shows the light blinking."""
++        size = self.PICTURE[0] * self.PICTURE[1]
++        try:
++            while True:
++                more = os.read(self.process.stdout.fileno(), 65536)
++                if not more:
++                    break
++                self._data += more
++        except BlockingIOError:
++            pass
++        n = len(self._data) // size
++        if n >= 3:
++            v = np.frombuffer(self._data[:n * size], np.uint8)
++            v = v.reshape(n, size).astype(float)
++            # against both neighbours, so that movement does not count
++            if (abs(v[1:-1] - (v[:-2] + v[2:]) / 2) > self.BLINK).any():
++                self._lit = now
++            self._data = self._data[(n - 2) * size:]
++
 +    def tick(self, now=None):
 +        """Call often. Starts, stops and restarts the emitter as needed."""
 +        now = time.monotonic() if now is None else now
++        if self.process and self.process.poll() is None:
++            self._watch(now)
++            if now - self._lit > self.DARK_S:
++                first = self.first
++                self.stop()
++                self.first, self.resting = first, True
++                self._next = now + self.REST_S
++                return
 +        if not self.found or now < self._next:
 +            return
 +        self._next = now + self.CHECK_S
@@ -253,7 +313,7 @@ index 0000000..88143cc
 +            return
 +        ours = (os.getpid(), self.process.pid if self.process else -1)
 +        self.busy = busy = in_use([node] + others, ignore=ours)
-+        if busy and self.process:
++        if busy and (self.process or self.resting):
 +            self.stop()
 +        elif not busy and not self.process:
 +            self._start(node, now)
@@ -271,19 +331,28 @@ index 0000000..88143cc
 +                        if value[2] == MODE_ALTERNATE else value
 +            finally:
 +                os.close(fd)
-+            # nobody needs the pictures: streaming is what lights the emitter
++            # streaming is what lights the emitter; the pictures only tell
++            # whether it still is
 +            self.process = subprocess.Popen(
 +                ["ffmpeg", "-loglevel", "quiet", "-nostdin", "-f", "v4l2",
-+                 "-i", node, "-c", "copy", "-f", "null", "-"],
-+                preexec_fn=die_with_parent)
-+            self.since = now
++                 "-i", node, "-vf", "scale=%d:%d:flags=area" % self.PICTURE,
++                 "-pix_fmt", "gray", "-f", "rawvideo", "-flush_packets", "1",
++                 "-"], stdout=subprocess.PIPE, preexec_fn=die_with_parent)
++            os.set_blocking(self.process.stdout.fileno(), False)
++            self.since, self.resting, self._data = now, False, b""
++            self._lit = now + self.START_S
++            if self.first is None:
++                self.first = now
 +        except OSError:
 +            self._next = now + self.RETRY_S
 +
 +    def stop(self):
++        self.first, self.resting = None, False
 +        if self.process:
 +            self.process.kill()
 +            self.process.wait()
++            if self.process.stdout:
++                self.process.stdout.close()
 +            self.process = self.since = None
 +        if self.saved is not None:
 +            try:
@@ -295,6 +364,14 @@ index 0000000..88143cc
 +                    os.close(fd)
 +            except OSError:
 +                pass
++
++
++def _dark(frames, track):
++    """What counts as dark on this bezel: from the row through the light."""
++    level = np.median([np.median(gray[int(y), max(0, int(x) - STRIP):
++                                      int(x) + STRIP + 1])
++                       for gray, (x, y) in zip(frames, track)])
++    return min(DARK_MAX, max(DARK, level + DARK_MARGIN))
 +
 +
 +def dots(gray):
@@ -311,7 +388,7 @@ index 0000000..88143cc
 +                        np.minimum(at(0, -4), at(0, 4)))
 +    # The bezel is a few pixels high, and the bright edges either side of it
 +    # bleed in when the head is tilted: go by contrast, not by darkness
-+    ys, xs = np.nonzero((c > 90) & (ground < 140)
++    ys, xs = np.nonzero((c > 90) & (ground < 190)
 +                        & (c > ground.astype(np.int16) + CONTRAST))
 +    if not len(ys):
 +        return np.empty((0, 2), int)
@@ -325,7 +402,9 @@ index 0000000..88143cc
 +    # the bezel is plain either side of the dots; most dots in a frame are text
 +    if len(ys):
 +        span = np.arange(-m, m + 1)
-+        lit = (gray[ys[:, None], xs[:, None] + span] > 90).sum(axis=1)
++        row = gray[ys[:, None], xs[:, None] + span]
++        level = np.clip(np.median(row, axis=1) + DARK_MARGIN, 90, DARK_MAX)
++        lit = (row > level[:, None]).sum(axis=1)
 +        order = lit.argsort(kind="stable")          # plainest first
 +        order = order[lit[order] <= STRIP_LIT][:MAX_DOTS]
 +        xs, ys = xs[order], ys[order]
@@ -421,6 +500,10 @@ index 0000000..88143cc
 +        return best and best[1]
 +
 +
++# Of two dots prefer the one where it was expected: the other may be the emitter
++_FAR = STRAY * np.hypot(*np.mgrid[-REACH:REACH + 1, -REACH:REACH + 1]).astype(int)
++
++
 +def _follow(frames, x, y):
 +    """The spot's position in every frame, oldest first, or None if it is not
 +    there throughout: the webcam's light is steady, the emitter is not."""
@@ -428,12 +511,17 @@ index 0000000..88143cc
 +    track, missed, vx, vy = [(x, y)], 0, 0, 0
 +    for gray in frames[-2::-1]:
 +        px, py = track[-1][0] + vx, track[-1][1] + vy
-+        if not (REACH <= px < w - REACH and REACH + 3 <= py < h - REACH - 3):
++        if not (REACH + 4 <= px < w - REACH - 4
++                and REACH + 3 <= py < h - REACH - 3):
 +            return None
 +        p = gray[py - REACH - 3:py + REACH + 4,
-+                 px - REACH:px + REACH + 1].astype(int)
-+        score = p[3:-3] - np.maximum(p[:-6], p[6:])     # dark above and below
-+        i, j = divmod(int(score.argmax()), 2 * REACH + 1)
++                 px - REACH - 4:px + REACH + 5].astype(int)
++        # dark above and below, and on one side at least: the lid's top edge
++        # can be a bright line, and it is only a few pixels away
++        score = p[3:-3, 4:-4] - np.maximum(
++            np.maximum(p[:-6, 4:-4], p[6:, 4:-4]),
++            np.minimum(p[3:-3, :-8], p[3:-3, 8:]))
++        i, j = divmod(int((score - _FAR).argmax()), 2 * REACH + 1)
 +        if score[i, j] < CONTRAST:
 +            missed += 1
 +            if missed > len(frames) // 8:
@@ -449,13 +537,14 @@ index 0000000..88143cc
 +def _plain(frames, track, dx, dy):
 +    """Is there nothing but bezel along the line through the two dots, bar the
 +    dots? Text scrolling past can blink like the emitter, but not this."""
++    dark = _dark(frames, track)
 +    along = np.arange(dx - 12, 13)
 +    along = along[(abs(along) > 3) & (abs(along - dx) > 3)]
 +    drop = np.rint(along * dy / dx).astype(int)
 +    lit = []
 +    for gray, (x, y) in zip(frames, track):
 +        columns = np.clip(x + along, 0, gray.shape[1] - 1)
-+        lit.append(np.mean([gray[y + drop + k, columns] > DARK
++        lit.append(np.mean([gray[y + drop + k, columns] > dark
 +                            for k in (-1, 0, 1)]))
 +    return np.percentile(lit, 80) < 0.1
 +
@@ -465,6 +554,7 @@ index 0000000..88143cc
 +    emitter's rate, or None: a lock-in amplifier on every possible offset."""
 +    h, w = frames[0].shape
 +    rise = 5                                        # a tilted head
++    dark = _dark(frames, track)
 +    if (min(p[0] for p in track) < GAP_MAX + 1
 +            or min(p[1] for p in track) < rise + 3
 +            or max(p[1] for p in track) >= h - rise - 3):
@@ -488,7 +578,7 @@ index 0000000..88143cc
 +    amplitude[(both < MIN_PURITY * total) | (power < MIN_BASE * total)] = 0
 +    # unlit, it is as dark as the bezel; text and edges are not. Out of step
 +    # with the camera, only one frame in four is wholly unlit.
-+    amplitude[np.partition(v, n // 6, axis=0)[n // 6] > DARK] = 0
++    amplitude[np.partition(v, n // 6, axis=0)[n // 6] > dark] = 0
 +    top = amplitude.max()
 +    if top < MIN_AMPLITUDE:
 +        return None
@@ -508,14 +598,14 @@ index 0000000..88143cc
 +    around = np.maximum(raw[:, i, j:j + 3], raw[:, i + 6, j:j + 3]).max(axis=1)
 +    stands_out = spot - around > CONTRAST
 +    wrong = (lit & ~stands_out).sum() + (unlit & stands_out).sum()
-+    if wrong > n // 8 or np.median(around) > DARK:
++    if wrong > n // 8 or np.median(around) > dark:
 +        return None
 +    # and plain bezel from there to the steady light
 +    between = np.arange(j + 1 + 3, min(raw.shape[2], GAP_MAX + 1 - 3))
 +    if len(between):
 +        t = (between - (j + 1)) / float(GAP_MAX - j)
 +        row = np.rint(i + 3 + t * (rise - i)).astype(int)
-+        if np.percentile(raw[:, row, between], 90) > DARK:
++        if np.percentile(raw[:, row, between], 90) > dark:
 +            return None
 +    return j - GAP_MAX, i - rise, lit, float(top)
 diff --git a/refract/core/displaymode.py b/refract/core/displaymode.py
@@ -726,6 +816,163 @@ index 0000000..60c351c
 +            pass                    # mid re-enumeration; ask again
 +        time.sleep(delay)
 +    return False
+diff --git a/refract/core/drift.py b/refract/core/drift.py
+new file mode 100644
+index 0000000..4dffe4c
+--- /dev/null
++++ b/refract/core/drift.py
+@@ -0,0 +1,151 @@
++"""Takes the steady yaw drift out of the glasses' head tracking.
++
++The gyroscope reports a small turn when there is none, and gravity cannot
++correct yaw the way it does pitch and roll. On the Luma Pro this has been seen
++to turn the view 0.65 degrees a second, for minutes on end. The error is nearly
++constant, so it can be learned and subtracted, from two sources:
++
++  - a head at rest: the gyro is quiet, so what yaw still does is drift. Quiet
++    means free of jitter, not zero: the drift itself is in there.
++  - sightings of the laptop, which does not move (see tools/laptop-lock.py).
++
++Slow deliberate turns look much like drift, so the estimate is the median of
++recent measurements: a few odd ones do not move it."""
++
++import json
++import os
++import threading
++import time
++from collections import deque
++from statistics import median
++
++import math
++
++WINDOW_S = 0.5              # a moment to judge
++QUIET_DPS = 0.7             # gyro jitter (standard deviation) of a head at rest
++MAX_DPS = 2.0               # no drift is faster
++KEEP = 30                   # measurements the median is taken over
++ENOUGH = 5                  # and how many it takes to begin
++# The drift comes and goes. When this many new measurements agree with each
++# other but not with the estimate, the older ones no longer count.
++AGREE_DPS, CHANGED_DPS = 0.5, 0.3
++SIGHT_S = (4.0, 40.0)       # time between sightings that gives a good rate
++SIGHT_WEIGHT_S = 1.0        # one measurement for each of these
++REMEMBER_S = 6 * 3600.0     # the drift changes from day to day
++SAVE_S = 60.0
++
++
++def _wrap(a):
++    return (a + 180.0) % 360.0 - 180.0
++
++
++class YawDrift:
++    """feed() every sample; returns yaw with the drift taken out."""
++
++    def __init__(self, path=None):
++        self.path = path            # where to keep the rate between runs
++        self.rate = 0.0             # deg/s, what is being subtracted
++        self.offset = 0.0           # deg subtracted so far
++        self._rates = deque(maxlen=KEEP)
++        self._t = None
++        self._anchor = None         # (time, offset, error since) of a sighting
++        self._lock = threading.Lock()       # samples and sightings: two threads
++        self._save_at = None
++        self._reset()
++        self._load()
++
++    def _reset(self):
++        self._n, self._start = 0, None
++        self._sum, self._sq = [0.0] * 3, [0.0] * 3
++
++    def _load(self):
++        try:
++            with open(self.path) as f:
++                kept = json.load(f)
++            if (0 <= time.time() - kept["t"] < REMEMBER_S
++                    and abs(kept["rate"]) <= MAX_DPS):
++                self._learn(float(kept["rate"]), ENOUGH)
++        except (OSError, ValueError, KeyError, TypeError):
++            pass
++
++    def save(self):
++        if not self.path or len(self._rates) < KEEP:
++            return
++        try:
++            with open(self.path + ".new", "w") as f:
++                json.dump({"t": time.time(), "rate": self.rate}, f)
++            os.replace(self.path + ".new", self.path)
++        except OSError:
++            pass
++
++    def _learn(self, rate, count=1):
++        with self._lock:
++            self._rates.extend([rate] * count)
++            new = list(self._rates)[-ENOUGH:]
++            if (len(self._rates) > ENOUGH and max(new) - min(new) < AGREE_DPS
++                    and abs(median(new) - self.rate) > CHANGED_DPS):
++                self._rates.clear()
++                self._rates.extend(new)
++            if len(self._rates) >= ENOUGH:
++                self.rate = median(self._rates)
++
++    def feed(self, t, yaw, gyro):
++        """t in seconds, yaw in degrees, gyro in rad/s (None: no raw data)."""
++        dt = 0.0 if self._t is None else t - self._t
++        self._t = t
++        if not 0.0 <= dt < 0.2:             # a gap, or the clock restarted
++            self._anchor = None
++            self._reset()
++        else:
++            self.offset += self.rate * dt
++        if gyro is not None:
++            self._moment(t, yaw, gyro)
++        if self._save_at is None or t < self._save_at - SAVE_S:
++            self._save_at = t + SAVE_S
++        elif t >= self._save_at:
++            self._save_at = t + SAVE_S
++            self.save()
++        return _wrap(yaw - self.offset)
++
++    def _moment(self, t, yaw, gyro):
++        if self._start is None:
++            self._start = (t, yaw)
++        self._n += 1
++        for i, w in enumerate(gyro):
++            w = math.degrees(w)
++            self._sum[i] += w
++            self._sq[i] += w * w
++        span = t - self._start[0]
++        if span < WINDOW_S:
++            return
++        n = self._n
++        jitter = max(q / n - (s / n) ** 2 for s, q in zip(self._sum, self._sq))
++        rate = _wrap(yaw - self._start[1]) / span
++        self._reset()
++        if jitter <= QUIET_DPS ** 2 and abs(rate) <= MAX_DPS:
++            self._learn(rate)
++
++    def sighted(self, error_deg, moved=True):
++        """The laptop turned out to be error_deg from where the corrected yaw
++        had it. moved: the centre now follows; if not, the next sighting will
++        report the same error again."""
++        if self._t is None:
++            return
++        left = 0.0 if moved else -error_deg
++        if self._anchor is None:
++            self._anchor = (self._t, self.offset, left)
++            return
++        t, offset, error = self._anchor
++        error += error_deg
++        span = self._t - t
++        if span < SIGHT_S[0]:
++            self._anchor = (t, offset, error + left)
++            return
++        self._anchor = (self._t, self.offset, left)
++        rate = (self.offset - offset + error) / span
++        if span <= SIGHT_S[1] and abs(rate) <= MAX_DPS:
++            self._learn(rate, min(KEEP // 3, int(span / SIGHT_WEIGHT_S)))
++
++    def restart(self):
++        """The centre was moved by hand: the next sighting has no history."""
++        self._anchor = None
 diff --git a/refract/core/handoff.py b/refract/core/handoff.py
 index 440390e..ca800de 100644
 --- a/refract/core/handoff.py
@@ -809,10 +1056,24 @@ index 440390e..ca800de 100644
      reason = "unplugged" if usb_gone else "display-lost"
  
 diff --git a/refract/core/head.py b/refract/core/head.py
-index 030508c..b07016d 100644
+index 030508c..441d4af 100644
 --- a/refract/core/head.py
 +++ b/refract/core/head.py
-@@ -36,6 +36,9 @@ def quat_to_mat(q):
+@@ -5,10 +5,13 @@ about -- see DEVELOPMENT_PLAN.md before changing any of them.
+ """
+ 
+ import math
++import os
+ import time
+ 
+ import numpy as np
+ 
++from refract.core.config import CONFIG_DIR
++from refract.core.drift import YawDrift
+ from refract.core.viture_sdk import FQ, Viture
+ 
+ # The stock report's quaternion is parsed (quat_to_mat) for the wire-format
+@@ -36,6 +39,9 @@ def quat_to_mat(q):
  EULER_SIGNS = (1.0, -1.0, 1.0)     # roll, pitch, yaw
  EULER_ORDER = "yxz"                # yaw, then pitch, then roll (intrinsic)
  
@@ -822,7 +1083,7 @@ index 030508c..b07016d 100644
  
  def rot_x(t):
      c, s = math.cos(t), math.sin(t)
-@@ -109,6 +112,12 @@ def axis_of(rel):
+@@ -109,6 +115,12 @@ def axis_of(rel):
  IMU_AUX_DEFAULT = True
  
  
@@ -835,7 +1096,7 @@ index 030508c..b07016d 100644
  class Head:
      """VITURE IMU orientation. Vendor SDK only -- no XR driver involved."""
  
-@@ -117,6 +126,13 @@ class Head:
+@@ -117,6 +129,13 @@ class Head:
          self.eref = None
          self.signs = EULER_SIGNS
          self.order = EULER_ORDER
@@ -849,11 +1110,72 @@ index 030508c..b07016d 100644
          self.quat = None                   # stock report only; not used to track
          self.samples = 0
          self.error = None
-@@ -268,6 +284,54 @@ class Head:
+@@ -142,6 +161,11 @@ class Head:
+         self._hist = []                    # [(ts_s, euler)] last PREDICT_SPAN
+         self._vel = (0.0, 0.0, 0.0)        # deg/s, smoothed
+         self._pred = None                  # (euler, vel, monotonic arrival)
++        self.drift = None                  # a YawDrift, or None: as reported
++        # REFRACT_IMU_LOG=FILE: every sample, for studying drift
++        self._log = None
++        if os.environ.get("REFRACT_IMU_LOG"):
++            self._log = open(os.environ["REFRACT_IMU_LOG"], "w")
+ 
+     def _on_mcu(self, msgid, data, ln, ts):
+         try:
+@@ -204,14 +228,22 @@ class Head:
+     def _on(self, euler, quat, ts, n):
+         if quat:
+             self.quat = quat
+-        if euler:
+-            self.euler = euler
+         aux = self.v.last_aux if self.v else None
+         if aux:
+             self.aux = aux
++        reported = euler
++        if euler:
++            if self.drift:
++                euler = euler[:2] + (self.drift.feed(
++                    ts / 1000.0, euler[2], aux[0] if aux else None),)
++            self.euler = euler
+         if euler:
+             self._track_velocity(euler, ts)
+         self.samples = n
++        if self._log and euler and aux:
++            self._log.write("%.4f %d %s\n" % (time.time(), ts, " ".join(
++                "%.5f" % v for v in reported + (self.eref or (0, 0, 0))
++                + aux[0] + aux[1] + (aux[2], euler[2]))))
+         if self.on_sample is not None:
+             try:
+                 self.on_sample(euler, quat, ts, aux)
+@@ -251,6 +283,21 @@ class Head:
+         age = min(PREDICT_MAX_AGE, max(0.0, time.monotonic() - arrived))
+         return predict_euler(euler, vel, self.predict_s + age)
+ 
++    def filter_drift(self, on):
++        """Take the steady yaw drift out, or stop doing so. The view stays
++        where it is: the centre moves along with the yaw."""
++        old = self.drift
++        if on == bool(old):
++            return
++        if on:
++            self.drift = YawDrift(os.path.join(CONFIG_DIR, "yaw-drift.json"))
++            return
++        old.save()
++        self.drift = None
++        self.euler, self.eref, self._goal = (
++            e and (e[0], e[1], _wrap180(e[2] + old.offset))
++            for e in (self.euler, self.eref, self._goal))
++
+     def set_sbs(self, on=True):
+         """Put the glasses into 3840x1080 side-by-side.
+ 
+@@ -268,6 +315,62 @@ class Head:
      def recenter(self):
          if self.euler:
              self.eref = self.euler
 +            self._goal = None
++            if self.drift:
++                self.drift.restart()
 +
 +    def _glide(self):
 +        """Ease the reference toward aim()'s goal; a jump is jarring."""
@@ -891,8 +1213,14 @@ index 030508c..b07016d 100644
 +                self.refused = (time.time(), step)
 +                self.aim_refused = True
 +                return False
-+        if current and max(abs(_wrap180(a - b)) for a, b in
-+                           zip(ref[1:], current[1:])) < deadband_deg:
++        near = bool(current) and max(abs(_wrap180(a - b)) for a, b in
++                           zip(ref[1:], current[1:])) < deadband_deg
++        if self.drift and current:
++            if force:
++                self.drift.restart()
++            else:
++                self.drift.sighted(_wrap180(ref[2] - current[2]), not near)
++        if near:
 +            return False
 +        if not self.eref:
 +            self.eref = ref                # nothing to glide from
@@ -904,7 +1232,7 @@ index 030508c..b07016d 100644
  
      @property
      def centered(self):
-@@ -288,10 +352,19 @@ class Head:
+@@ -288,11 +391,22 @@ class Head:
          """
          if not self.euler or not self.eref:
              return np.eye(3, dtype="f4")
@@ -923,8 +1251,11 @@ index 030508c..b07016d 100644
 +        return math.asin(max(-1.0, min(1.0, -float(fwd[1]))))
 +
      def stop(self):
++        if self.drift:
++            self.drift.save()
          try:
              if self.v:
+                 self.v.lib.set_imu(False)
 diff --git a/refract/core/hypr.py b/refract/core/hypr.py
 new file mode 100644
 index 0000000..d949805
@@ -1069,7 +1400,7 @@ index 0000000..d949805
 +        move_cursor(x, y)
 +    return True
 diff --git a/refract/core/render.py b/refract/core/render.py
-index 31c0dd1..9261900 100644
+index 31c0dd1..5d8d91d 100644
 --- a/refract/core/render.py
 +++ b/refract/core/render.py
 @@ -6,6 +6,7 @@ process owns the glasses; switching modes is a scene swap, no device handoff,
@@ -1148,7 +1479,31 @@ index 31c0dd1..9261900 100644
  def _font(size):
      from PIL import ImageFont
      try:
-@@ -432,7 +461,10 @@ class Overlay:
+@@ -229,17 +258,20 @@ def _font(size):
+         return ImageFont.load_default(size)
+ 
+ 
+-def text_panel(lines, w=1024, h=96, font_size=28, bg=(0, 0, 0, 140)):
++def text_panel(lines, w=1024, h=96, font_size=28, bg=None):
+     """Legible text on a translucent strip -- the workhorse for anything the
+     wearer must read. Feedback belongs where the eyes are, never only on a
+     terminal the wearer cannot see."""
+     from PIL import Image, ImageDraw
+-    img = Image.new("RGBA", (w, h), bg)
++
++    from refract.core import theme
++    theme.refresh()
++    img = Image.new("RGBA", (w, h), bg or theme.BG[:3] + (170,))
+     d = ImageDraw.Draw(img)
+     f = _font(font_size)
+     for i, ln in enumerate(lines[:2]):
+         d.text((w // 2, 26 + i * 40), ln, font=f, anchor="mm",
+-               fill=(255, 255, 255, 255))
++               fill=theme.TEXT)
+     return np.asarray(img, dtype=np.uint8)
+ 
+ 
+@@ -432,7 +464,10 @@ class Overlay:
      def hide(self):
          self.visible = False
  
@@ -1160,7 +1515,7 @@ index 31c0dd1..9261900 100644
          if self.expires is not None and time.time() >= self.expires:
              self.visible = False
              self.expires = None
-@@ -443,7 +475,12 @@ class Overlay:
+@@ -443,7 +478,12 @@ class Overlay:
          self.tex.use(5)
          ctx.disable(mgl.DEPTH_TEST)
          ctx.enable(mgl.BLEND)
@@ -1174,7 +1529,7 @@ index 31c0dd1..9261900 100644
          self.app.overlay_vao.render(mgl.TRIANGLE_STRIP)
          ctx.disable(mgl.BLEND)
          ctx.enable(mgl.DEPTH_TEST)
-@@ -551,6 +588,8 @@ class App:
+@@ -551,6 +591,8 @@ class App:
          self._unplug_dialog = None        # zenity asking "quit?", or None
          self._frame_rot = None            # per-frame pose, see head_rot()
          self._reassert_at = None          # see reassert_output_soon()
@@ -1183,7 +1538,7 @@ index 31c0dd1..9261900 100644
          self.scenes = []
          self.quit = False
          self.t0 = None
-@@ -560,6 +599,9 @@ class App:
+@@ -560,6 +602,9 @@ class App:
          # Not GLFW: Mutter moves a fullscreen window onto the laptop panel
          # whenever the monitor set changes (Desk adds two virtual monitors),
          # and only GTK can reliably put it back (see reassert_output()).
@@ -1193,7 +1548,7 @@ index 31c0dd1..9261900 100644
          if platform in ("x11", "wayland"):
              os.environ["GDK_BACKEND"] = platform
          import gi
-@@ -596,6 +638,9 @@ class App:
+@@ -596,6 +641,9 @@ class App:
  
          self.win = Gtk.Window(title=title)
          self.win.set_child(self.area)
@@ -1203,7 +1558,7 @@ index 31c0dd1..9261900 100644
          self.win.connect("close-request", self._on_close_request)
          keyc = Gtk.EventControllerKey()
          keyc.connect("key-pressed", self._gtk_key)
-@@ -866,6 +911,15 @@ class App:
+@@ -866,6 +914,15 @@ class App:
          self._pump()
          if self.win.is_active():
              return True
@@ -1219,7 +1574,7 @@ index 31c0dd1..9261900 100644
          for retry in (True, False):
              try:
                  inp = self._ensure_input()
-@@ -919,9 +973,54 @@ class App:
+@@ -919,9 +976,54 @@ class App:
          if not self.windowed:
              self._reassert_at = time.time() + self.REASSERT_AFTER
  
@@ -1274,7 +1629,7 @@ index 31c0dd1..9261900 100644
          try:
              inp = self._ensure_input() if self._input else None
              if inp and inp.ready() and len(inp.specs) > 1:
-@@ -930,6 +1029,17 @@ class App:
+@@ -930,6 +1032,17 @@ class App:
          except Exception:                                 # noqa: BLE001
              pass
  
@@ -1292,7 +1647,7 @@ index 31c0dd1..9261900 100644
      def _ensure_input(self):
          """A capture session used only for pointer input: the glasses output
          first (to click ourselves into focus), the laptop panel second (to
-@@ -984,9 +1094,25 @@ class App:
+@@ -984,9 +1097,25 @@ class App:
              return False
          if cmd == "recenter":
              self.recenter()
@@ -1318,7 +1673,7 @@ index 31c0dd1..9261900 100644
          elif cmd == "hud":
              self.hud.toggle()
          elif cmd == "quit":
-@@ -1021,6 +1147,26 @@ class App:
+@@ -1021,6 +1150,26 @@ class App:
              return self.head.matrix()
          return np.eye(3, dtype="f4")
  
@@ -1345,7 +1700,7 @@ index 31c0dd1..9261900 100644
      def mvp(self, eye, world=None, model=None, rot=None):
          """proj @ view(eye) @ world @ model.
  
-@@ -1122,7 +1268,7 @@ class App:
+@@ -1122,7 +1271,7 @@ class App:
                                       self.eye_h)
                  if self.scene:
                      self.scene.render_eye(self, eye)
@@ -1354,7 +1709,7 @@ index 31c0dd1..9261900 100644
                  self.hud.render_eye(self, eye)
          finally:
              self._frame_rot = None
-@@ -1206,6 +1352,8 @@ class App:
+@@ -1206,6 +1355,8 @@ class App:
                      ok = self.reassert_output()
                      print("  window re-placed on %s%s" % (
                          self.monitor, "" if ok else " -- FAILED"), flush=True)
@@ -1363,6 +1718,80 @@ index 31c0dd1..9261900 100644
                  self.hud.update_gaze(self, dt, now)
                  if self.scene and not self.parked:
                      self.scene.update(self, dt)
+diff --git a/refract/core/theme.py b/refract/core/theme.py
+new file mode 100644
+index 0000000..74c6499
+--- /dev/null
++++ b/refract/core/theme.py
+@@ -0,0 +1,68 @@
++"""Interface colours, from the desktop's wallpaper palette when there is one.
++
++matugen writes the palette (Material names, "#rrggbb") whenever the wallpaper
++changes, and the terminal takes its colours from the same source. Without that
++file these are Refract's own colours. Read them as theme.TEXT and so on, never
++`from theme import TEXT`: they change while running."""
++
++import json
++import os
++import re
++import time
++
++PALETTE = os.environ.get("REFRACT_PALETTE") or os.path.expanduser(
++    "~/.config/ml4w/colors/colors.json")
++CHECK_S = 1.0
++
++# name: (Refract's own colour, palette entry); the opacity is always ours
++COLOURS = {
++    "BG": ((9, 11, 16, 238), "background"),
++    "EDGE": ((120, 200, 235, 205), "primary"),
++    "TEXT": ((232, 238, 248, 255), "on_surface"),
++    "MUTED": ((138, 148, 165, 255), "outline"),
++    "SEL_BG": ((30, 40, 54, 255), "secondary_container"),
++    "SEL_TEXT": ((232, 238, 248, 255), "on_secondary_container"),
++    "RULE": ((70, 84, 104, 255), "outline_variant"),
++    "GLINT": ((235, 248, 255, 220), "on_surface"),
++    "ERROR": ((255, 140, 140, 255), "error"),
++}
++globals().update({name: own for name, (own, _) in COLOURS.items()})
++
++version = 0                 # goes up when the colours change
++_seen = None                # the palette file as last read
++_next = 0.0
++
++
++def _read():
++    """The palette as {name: (r, g, b)}, or None if missing or incomplete."""
++    try:
++        with open(PALETTE) as f:
++            found = json.load(f)
++        found = {k: tuple(bytes.fromhex(v[1:])) for k, v in found.items()
++                 if isinstance(v, str) and re.fullmatch("#[0-9a-fA-F]{6}", v)}
++    except (OSError, ValueError, AttributeError):
++        return None
++    return found if all(e in found for _, e in COLOURS.values()) else None
++
++
++def refresh(now=None):
++    """Call before drawing: takes up a new palette, at most once a second.
++    Returns `version`."""
++    global version, _seen, _next
++    now = time.monotonic() if now is None else now
++    if now < _next:
++        return version
++    _next = now + CHECK_S
++    try:
++        info = os.stat(PALETTE)
++        seen = (info.st_mtime_ns, info.st_ino, info.st_size)
++    except OSError:
++        return version
++    if seen != _seen:
++        palette = _read()
++        if palette:                 # else half written: look again
++            _seen = seen
++            globals().update({name: palette[entry] + own[3:]
++                              for name, (own, entry) in COLOURS.items()})
++            version += 1
++    return version
 diff --git a/refract/core/vdisplay.py b/refract/core/vdisplay.py
 index e73f045..c72f716 100755
 --- a/refract/core/vdisplay.py
@@ -1972,10 +2401,10 @@ index f828235..dd4e444 100644
              app.config_dirty = True
 diff --git a/refract/shell/diagnostics.py b/refract/shell/diagnostics.py
 new file mode 100644
-index 0000000..28d9389
+index 0000000..860a085
 --- /dev/null
 +++ b/refract/shell/diagnostics.py
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,198 @@
 +"""Diagnostics page of the HUD: what the laptop-screen camera lock sees, and
 +what the IMU reports. The lock runs in its own process (it owns the camera) and
 +leaves its latest reading in XDG_RUNTIME_DIR."""
@@ -1985,6 +2414,7 @@ index 0000000..28d9389
 +import time
 +from collections import deque
 +
++from refract.core import theme
 +from refract.core.render import _font
 +
 +RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
@@ -1993,19 +2423,18 @@ index 0000000..28d9389
 +FRAME = (160, 90)
 +HISTORY_S = 60.0
 +
-+TEXT = (232, 238, 248, 255)
-+MUTED = (138, 148, 165, 255)
++# These mean something, so they do not follow the theme
 +EMITTER_DOT = (255, 120, 220, 255)
-+GRID = (70, 84, 104, 255)
 +GOOD = (110, 220, 140, 255)
 +WARN = (240, 190, 90, 255)
 +BAD = (240, 110, 110, 255)
 +EMITTER = {"blinking": ("emitter: blinking", GOOD),
 +           "yielded": ("emitter: off, webcam in use", WARN),
++           "resting": ("emitter: resting", GOOD),
 +           "off": ("emitter: off", WARN),
 +           "none": ("emitter: none found", BAD),
-+           "disabled": ("emitter: disabled", MUTED)}
-+AXES = (("yaw  (+ left)", (120, 200, 235, 255)),
++           "disabled": ("emitter: disabled", None)}
++AXES = (("yaw  (+ left)", None),
 +        ("pitch  (+ down)", GOOD), ("roll", WARN))
 +
 +
@@ -2056,8 +2485,8 @@ index 0000000..28d9389
 +        state = self._lock_state()
 +        age = time.time() - state["t"] if state else None
 +        d.text((x, y - 24), "LAPTOP SCREEN LOCK", font=_font(22),
-+               anchor="lm", fill=MUTED)
-+        d.rectangle([x, y, x + w, y + h], outline=GRID, width=2)
++               anchor="lm", fill=theme.MUTED)
++        d.rectangle([x, y, x + w, y + h], outline=theme.RULE, width=2)
 +        if age is None or age > 2.0:
 +            d.text((x + w / 2, y + h / 2), "lock is not running",
 +                   font=_font(28), anchor="mm", fill=BAD)
@@ -2080,15 +2509,16 @@ index 0000000..28d9389
 +        if state.get("beacon"):
 +            # ring the webcam's light and, left of it, the emitter
 +            lx, ly, gap = state["beacon"]
-+            for cx, colour in ((lx, TEXT), (lx - gap, EMITTER_DOT)):
++            for cx, colour in ((lx, theme.TEXT), (lx - gap, EMITTER_DOT)):
 +                cx, cy = x + cx * w, y + ly * h
 +                d.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], outline=colour,
 +                          width=2)
 +        if state.get("emitter") in EMITTER:
 +            text, colour = EMITTER[state["emitter"]]
++            colour = colour or theme.MUTED
 +            font = _font(18)
 +            d.rectangle([x + 2, y + 2, x + 18 + d.textlength(text, font=font),
-+                         y + 28], fill=(12, 16, 24, 255))
++                         y + 28], fill=theme.BG[:3] + (255,))
 +            d.text((x + 10, y + 15), text, font=font, anchor="lm",
 +                   fill=colour)
 +        bx, by = x + state["boresight"][0] * w, y + state["boresight"][1] * h
@@ -2107,12 +2537,13 @@ index 0000000..28d9389
 +        d.text((x, y + h + 22), status, font=_font(24), anchor="lm",
 +               fill=colour)
 +        d.text((x, y + h + 52), "box: screen   cross: centre   rings: beacon",
-+               font=_font(20), anchor="lm", fill=MUTED)
++               font=_font(20), anchor="lm", fill=theme.MUTED)
 +
 +    def _readings(self, d, x, y, head):
-+        def line(label, value, colour=TEXT):
++        def line(label, value, colour=None):
 +            nonlocal y
-+            d.text((x, y), label, font=_font(22), anchor="lm", fill=MUTED)
++            colour = colour or theme.TEXT
++            d.text((x, y), label, font=_font(22), anchor="lm", fill=theme.MUTED)
 +            d.text((x + 240, y), value, font=_font(24), anchor="lm",
 +                   fill=colour)
 +            y += 36
@@ -2138,6 +2569,9 @@ index 0000000..28d9389
 +            return
 +        line("IMU rate", "%.0f Hz" % self.rate,
 +             GOOD if self.rate > 100 else WARN)
++        drift = getattr(head, "drift", None)
++        if drift:
++            line("Drift removed", "%+.2f deg/s" % drift.rate)
 +        if self.trace:
 +            line("From centre", "yaw %+.1f  pitch %+.1f  roll %+.1f"
 +                 % self.trace[-1][1:])
@@ -2150,12 +2584,13 @@ index 0000000..28d9389
 +
 +    def _traces(self, d, x, y, w, h, now):
 +        d.text((x, y - 24), "FROM CENTRE, LAST 60 SECONDS (deg)",
-+               font=_font(22), anchor="lm", fill=MUTED)
++               font=_font(22), anchor="lm", fill=theme.MUTED)
 +        row = h / 3.0
 +        for i, (name, colour) in enumerate(AXES):
++            colour = colour or theme.EDGE[:3] + (255,)
 +            top, mid = y + i * row, y + i * row + row / 2
-+            d.rectangle([x, top, x + w, top + row - 4], outline=GRID)
-+            d.line([x, mid, x + w, mid], fill=GRID)
++            d.rectangle([x, top, x + w, top + row - 4], outline=theme.RULE)
++            d.line([x, mid, x + w, mid], fill=theme.RULE)
 +            values = [p[i + 1] for p in self.trace]
 +            # never tighter than 2 degrees, or sensor noise looks like drift
 +            span = max([2.0] + [abs(v) for v in values])
@@ -2167,9 +2602,9 @@ index 0000000..28d9389
 +            d.text((x + 10, top + 16), name, font=_font(20), anchor="lm",
 +                   fill=colour)
 +            d.text((x + w - 10, top + 16), "+/- %.0f" % span, font=_font(20),
-+                   anchor="rm", fill=MUTED)
++                   anchor="rm", fill=theme.MUTED)
 diff --git a/refract/shell/globalsettings.py b/refract/shell/globalsettings.py
-index 1e5677d..b5fda84 100644
+index 1e5677d..ed48e6e 100644
 --- a/refract/shell/globalsettings.py
 +++ b/refract/shell/globalsettings.py
 @@ -7,11 +7,18 @@ Built fresh on each open so availability tracks reality (no IMU running
@@ -2191,7 +2626,19 @@ index 1e5677d..b5fda84 100644
  
  def _set_imu_rate(app, hz):
      if app.head and app.head.v:
-@@ -39,6 +46,24 @@ def _recenter_now(app):
+@@ -21,6 +28,11 @@ def _set_imu_rate(app, hz):
+             print("  imu rate failed: %s" % e, flush=True)
+ 
+ 
++def _set_drift_filter(app, on):
++    if app.head:
++        app.head.filter_drift(bool(on))
++
++
+ def _set_imu_aux(app, on):
+     if app.head and app.head.v:
+         app.head.set_aux(bool(on))
+@@ -39,6 +51,24 @@ def _recenter_now(app):
      app.recenter()
  
  
@@ -2216,7 +2663,16 @@ index 1e5677d..b5fda84 100644
  def global_schema(app):
      has_imu = bool(app.head and app.head.v)
      hud_keys = ", ".join(app.hud.combo_names) if app.hud else "-"
-@@ -63,6 +88,8 @@ def global_schema(app):
+@@ -47,6 +77,8 @@ def global_schema(app):
+                 options=((60, "60 Hz"), (90, "90 Hz"), (120, "120 Hz"),
+                          (240, "240 Hz")),
+                 on_change=_set_imu_rate, available=has_imu),
++        Setting("Remove yaw drift", BOOL, key="drift_filter", default=True,
++                on_change=_set_drift_filter, available=has_imu),
+         # the glasses' extended report (msgId 0x53): raw accelerometer +
+         # gyro, which the reliable temple-tap detector needs. Head tracking
+         # is the same either way.
+@@ -63,6 +95,8 @@ def global_schema(app):
                  default=4.0, lo=3.0, hi=60.0, step=1.0, unit=" s",
                  on_change=_set_recenter_after),
          Setting("Recenter now", ACTION, run=_recenter_now, available=has_imu),
@@ -2226,20 +2682,34 @@ index 1e5677d..b5fda84 100644
          Setting("Triple head-bob opens HUD", BOOL, key="head_bob",
                  default=True, available=has_imu),
 diff --git a/refract/shell/hud.py b/refract/shell/hud.py
-index 95a76b3..fe041c3 100644
+index 95a76b3..bad4d74 100644
 --- a/refract/shell/hud.py
 +++ b/refract/shell/hud.py
-@@ -19,7 +19,8 @@ import time
+@@ -19,7 +19,9 @@ import time
  import numpy as np
  
  from refract.core import settings as S
 -from refract.core.render import Overlay, _font
++from refract.core import theme
 +from refract.core.render import Overlay, _font, heading_only
 +from refract.shell.diagnostics import Diagnostics
  from refract.shell.globalsettings import about_schema, global_schema
  
  HUD_PX = (1152, 864)
-@@ -74,6 +75,8 @@ class Hud:
+@@ -34,12 +36,6 @@ DEFAULT_HUD_KEYS = ["h", "ctrl+super+r", "ctrl+alt+r"]
+ MOD_NAMES = {"ctrl": "MOD_CONTROL", "shift": "MOD_SHIFT",
+              "alt": "MOD_ALT", "super": "MOD_SUPER"}
+ 
+-BG = (9, 11, 16, 238)
+-EDGE = (120, 200, 235, 205)
+-TEXT = (232, 238, 248, 255)
+-MUTED = (138, 148, 165, 255)
+-SEL_BG = (30, 40, 54, 255)
+-
+ 
+ def parse_combo(keys, combo):
+     """'ctrl+super+r' -> (mods_bitmask, key code). None if unparseable."""
+@@ -74,6 +70,8 @@ class Hud:
          self.page = "root"
          self.row = 0
          self.overlay = Overlay(app, HUD_PX)
@@ -2248,7 +2718,7 @@ index 95a76b3..fe041c3 100644
          self.focused = False
          self._gaze_ref = None
          self._pointer_from = None  # see on_cursor()
-@@ -116,6 +119,7 @@ class Hud:
+@@ -116,6 +114,7 @@ class Hud:
                % ("ours" if self.focused else "DENIED -- head pointing"),
                flush=True)
          self.open = True
@@ -2256,7 +2726,7 @@ index 95a76b3..fe041c3 100644
          self._confirm_quit = None
          self._gaze_ref = None
          self._pointer_from = None
-@@ -150,7 +154,10 @@ class Hud:
+@@ -150,7 +149,10 @@ class Hud:
  
      def update_gaze(self, app, dt, now):
          """Select by looking, activate by dwelling. No keyboard involved."""
@@ -2268,7 +2738,7 @@ index 95a76b3..fe041c3 100644
              return
          if app.win.is_active():
              # focus can land after show() stopped waiting for it
-@@ -199,6 +206,8 @@ class Hud:
+@@ -199,6 +201,8 @@ class Hud:
              for s in schema:
                  rows.append(Row("setting", s.label, setting=s))
              rows.append(Row("link", "Global Settings", target="global"))
@@ -2277,7 +2747,7 @@ index 95a76b3..fe041c3 100644
          elif self.page == "about":
              for s in about_schema(self.app):
                  rows.append(Row("setting", s.label, setting=s))
-@@ -206,11 +215,13 @@ class Hud:
+@@ -206,11 +210,13 @@ class Hud:
          else:
              for s in global_schema(self.app):
                  rows.append(Row("setting", s.label, setting=s))
@@ -2294,18 +2764,18 @@ index 95a76b3..fe041c3 100644
                          if self._confirm_quit else "Quit Refract"))
          self.rows = rows
          self.row = max(0, min(len(rows) - 1, self.row))
-@@ -225,7 +236,9 @@ class Hud:
+@@ -225,7 +231,9 @@ class Hud:
          scene = self.app.scene
          vals = tuple(S.format_value(self.app, r.setting)
                       for r in self.rows if r.setting)
 -        return (self.page, self.row,
 +        # the diagnostics page is live: redraw it 8 times a second
 +        live = int(self._now * 8) if self.page == "diag" else 0
-+        return (live, self.page, self.row,
++        return (theme.refresh(), live, self.page, self.row,
                  scene.title if scene else "", vals, dwell, self.focused,
                  tuple(r.label for r in self.rows))
  
-@@ -249,7 +262,7 @@ class Hud:
+@@ -249,7 +257,7 @@ class Hud:
          self._pointer_from = None        # the pointer must move to take over
          if key == g.KEY_ESCAPE:
              if self.page != "root":
@@ -2314,7 +2784,7 @@ index 95a76b3..fe041c3 100644
                                         else "root"), 0
              else:
                  self.close()
-@@ -292,7 +305,31 @@ class Hud:
+@@ -292,7 +300,31 @@ class Hud:
          elif row.kind == "setting":
              S.activate(self.app, row.setting)
  
@@ -2346,7 +2816,7 @@ index 95a76b3..fe041c3 100644
          x0, y0, x1, y1 = HUD_RECT
          fx = (ndc[0] - x0) / (x1 - x0)
          fy = 1.0 - (ndc[1] - y0) / (y1 - y0)      # image y runs downward
-@@ -351,7 +388,19 @@ class Hud:
+@@ -351,7 +383,19 @@ class Hud:
              self.overlay.set_image(img, key=key)
              self._key = key
          self.overlay.visible = True
@@ -2367,22 +2837,138 @@ index 95a76b3..fe041c3 100644
  
      def _image(self):
          from PIL import Image, ImageDraw
-@@ -366,6 +415,15 @@ class Hud:
-         d.arc([6, 6, 66, 66], 180, 270, fill=(235, 248, 255, 220), width=3)
-         d.line([36, 6, w * 0.5, 6], fill=(235, 248, 255, 130), width=2)
- 
+@@ -360,23 +404,34 @@ class Hud:
+         d = ImageDraw.Draw(img)
+         rects = []
+         self._sel_rect = None
+-        d.rounded_rectangle([2, 2, w - 3, h - 3], radius=26, fill=BG,
+-                            outline=EDGE, width=3)
++        d.rounded_rectangle([2, 2, w - 3, h - 3], radius=26, fill=theme.BG,
++                            outline=theme.EDGE, width=3)
+         # the same light-catching corner the panels use
+-        d.arc([6, 6, 66, 66], 180, 270, fill=(235, 248, 255, 220), width=3)
+-        d.line([36, 6, w * 0.5, 6], fill=(235, 248, 255, 130), width=2)
++        d.arc([6, 6, 66, 66], 180, 270, fill=theme.GLINT, width=3)
++        d.line([36, 6, w * 0.5, 6], fill=theme.GLINT[:3] + (130,), width=2)
++
 +        if self.page == "diag":
 +            d.text((44, 46), "DIAGNOSTICS", font=_font(34), anchor="lm",
-+                   fill=TEXT)
++                   fill=theme.TEXT)
 +            d.text((w - 44, 46), "Esc: back     3 nods: close", font=_font(24),
-+                   anchor="rm", fill=MUTED)
-+            d.line([44, 82, w - 44, 82], fill=(70, 84, 104, 255), width=2)
++                   anchor="rm", fill=theme.MUTED)
++            d.line([44, 82, w - 44, 82], fill=theme.RULE, width=2)
 +            self.diag.draw(img, d, self.app.head, self._now)
 +            return np.asarray(img, dtype=np.uint8), rects
-+
+ 
          scene = self.app.scene
-         d.text((44, 46), "REFRACT", font=_font(34), anchor="lm", fill=TEXT)
+-        d.text((44, 46), "REFRACT", font=_font(34), anchor="lm", fill=TEXT)
++        d.text((44, 46), "REFRACT", font=_font(34), anchor="lm",
++               fill=theme.TEXT)
          d.text((w - 44, 46), "in: %s" % (scene.title if scene else "-"),
+-               font=_font(26), anchor="rm", fill=MUTED)
+-        d.line([44, 82, w - 44, 82], fill=(70, 84, 104, 255), width=2)
++               font=_font(26), anchor="rm", fill=theme.MUTED)
++        d.line([44, 82, w - 44, 82], fill=theme.RULE, width=2)
+ 
+         y = 112
+         heading = {"global": "GLOBAL SETTINGS", "about": "ABOUT"}.get(
+             self.page, ("%s settings" % scene.title).upper() if scene
+             else "SETTINGS")
+-        d.text((48, y + 14), heading, font=_font(22), anchor="lm", fill=MUTED)
++        d.text((48, y + 14), heading, font=_font(22), anchor="lm",
++               fill=theme.MUTED)
+         y += 36
+ 
+         # Scroll when the rows outgrow the panel, so the selection is always
+@@ -397,19 +452,19 @@ class Hud:
+         # centred, clear of the value arrows on the right of each row
+         if start > 0:
+             d.text((w // 2, y - 34), "^ more", font=_font(20), anchor="mm",
+-                   fill=MUTED)
++                   fill=theme.MUTED)
+         if start + per_page < len(self.rows):
+             d.text((w // 2, h - 92), "v more", font=_font(20), anchor="mm",
+-                   fill=MUTED)
++                   fill=theme.MUTED)
+ 
+-        d.line([44, h - 74, w - 44, h - 74], fill=(70, 84, 104, 255), width=2)
++        d.line([44, h - 74, w - 44, h - 74], fill=theme.RULE, width=2)
+         if self.focused:
+             hint = "%s close     up/down select     left/right adjust" \
+                 % self.combo_names[0]
+         else:
+             hint = "LOOK to select      HOLD to choose      3 nods to close"
+         d.text((w // 2, h - 44), hint, font=_font(24), anchor="mm",
+-               fill=MUTED)
++               fill=theme.MUTED)
+ 
+         # dwell indicator: a bar filling under the selected row tells you
+         # something IS happening and how long is left
+@@ -417,7 +472,7 @@ class Hud:
+         if frac > 0.0 and self._sel_rect:
+             x0, y0, x1, y1 = self._sel_rect
+             d.rounded_rectangle([x0, y1 - 6, x0 + (x1 - x0) * frac, y1 - 2],
+-                                radius=2, fill=EDGE)
++                                radius=2, fill=theme.EDGE)
+         return np.asarray(img, dtype=np.uint8), rects
+ 
+     def _draw_setting(self, d, row, index, sel, y, rects):
+@@ -427,9 +482,10 @@ class Hud:
+         left, right = 48, w - 48
+         if sel:
+             d.rounded_rectangle([left, y, right, y + rh], radius=12,
+-                                fill=SEL_BG, outline=EDGE, width=2)
++                                fill=theme.SEL_BG, outline=theme.EDGE, width=2)
+             self._sel_rect = (left, y, right, y + rh)
+-        label_fill = TEXT if s.available else MUTED
++        label_fill = (theme.MUTED if not s.available else theme.SEL_TEXT if sel
++                      else theme.TEXT)
+         d.text((left + 24, y + rh / 2), s.label, font=_font(28), anchor="lm",
+                fill=label_fill)
+         value = S.format_value(self.app, s)
+@@ -442,14 +498,14 @@ class Hud:
+                              ("inc", right - 30)):
+                 d.text((cx, y + rh / 2), "<" if part == "dec" else ">",
+                        font=_font(30), anchor="mm",
+-                       fill=EDGE if sel else MUTED)
++                       fill=theme.EDGE if sel else theme.MUTED)
+                 rects.append((index, part, 0, (cx - 26) / w, y / h,
+                               (cx + 26) / w, (y + rh) / h))
+             d.text((vx, y + rh / 2), value, font=_font(27),
+                    anchor="mm", fill=label_fill)
+         else:
+             d.text((right - 24, y + rh / 2), value, font=_font(25),
+-                   anchor="rm", fill=MUTED)
++                   anchor="rm", fill=theme.MUTED)
+         rects.append((index, "main", 0, left / w, y / h, right / w,
+                       (y + rh) / h))
+         return y + rh + 10
+@@ -460,20 +516,21 @@ class Hud:
+         left, right = 48, w - 48
+         if sel:
+             d.rounded_rectangle([left, y, right, y + rh], radius=12,
+-                                fill=SEL_BG, outline=EDGE, width=2)
++                                fill=theme.SEL_BG, outline=theme.EDGE, width=2)
+             self._sel_rect = (left, y, right, y + rh)
+         quit_row = row.kind == "quit"
+-        warn = (255, 140, 140, 255)
++        warn = theme.ERROR
+         if quit_row and self._confirm_quit:
+             d.rounded_rectangle([left, y, right, y + rh], radius=12,
+                                 outline=warn, width=3)
+         d.text((left + 24, y + rh / 2), row.label, font=_font(28),
+-               anchor="lm", fill=warn if quit_row else TEXT)
++               anchor="lm", fill=warn if quit_row
++               else theme.SEL_TEXT if sel else theme.TEXT)
+         glyph = "x" if quit_row else (
+             ">" if row.target in ("global", "about") and row.label != "Back"
+             else "<")
+         d.text((right - 24, y + rh / 2), glyph, font=_font(28), anchor="rm",
+-               fill=warn if quit_row else EDGE)
++               fill=warn if quit_row else theme.EDGE)
+         rects.append((index, "main", 0, left / w, y / h, right / w,
+                       (y + rh) / h))
+         return y + rh + 10
 diff --git a/tests/selftest.py b/tests/selftest.py
 index 223d244..7efcc55 100644
 --- a/tests/selftest.py
@@ -2402,6 +2988,125 @@ index 223d244..7efcc55 100644
  def check(name, cond, detail=""):
      if not cond:
          raise AssertionError("%s FAILED %s" % (name, detail))
+diff --git a/tests/test_drift.py b/tests/test_drift.py
+new file mode 100644
+index 0000000..158459a
+--- /dev/null
++++ b/tests/test_drift.py
+@@ -0,0 +1,113 @@
++"""Yaw drift removal, on made-up heads. No glasses needed."""
++import json
++import math
++import os
++import random
++import sys
++import tempfile
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++from refract.core.drift import YawDrift                     # noqa: E402
++
++HZ = 200
++
++
++def wear(d, seconds, drift, look=0.0, t=0.0, off=0.0, sight=None, raw=True):
++    """A head with small movements, glancing `look` deg aside for 3 s in 10.
++    Returns the corrected yaw's error at each second, the time, the drift."""
++    rng, errors, centre = random.Random(1), [], None
++    before = 0.0
++    for i in range(int(seconds * HZ)):
++        t += 1.0 / HZ
++        off += drift / HZ
++        phase = t % 10.0
++        head = 0.3 * math.sin(t * 0.9)
++        if phase > 7.0:
++            head += look * math.sin((phase - 7.0) / 3.0 * math.pi)
++        turn = math.radians((head - before) * HZ)
++        before = head
++        gyro = tuple(math.radians(rng.gauss(b, 0.3)) for b in (.6, -.2, .6))
++        out = d.feed(t, (head + off + 180) % 360 - 180,
++                     (gyro[0], gyro[1], gyro[2] + turn) if raw else None)
++        error = (out - head + 180) % 360 - 180
++        if sight and phase < 7.0 and i % int(sight * HZ) == 0:
++            if centre is None:
++                centre = error
++            moved = abs(error - centre) >= 1.0          # aim()'s dead band
++            d.sighted(error - centre, moved)
++            centre = error if moved else centre
++        if i % HZ == 0:
++            errors.append(error)
++    return errors, t, off
++
++
++def slope(errors):
++    return abs(errors[-1] - errors[0]) / (len(errors) - 1)
++
++
++# learned from rest alone, through glances aside and past +-180 degrees
++d = YawDrift()
++_, t, off = wear(d, 40, -0.65, look=40)
++assert abs(d.rate + 0.65) < 0.12, d.rate
++errors, t, off = wear(d, 280, -0.65, look=40, t=t, off=off)
++assert slope(errors) < 0.08, slope(errors)
++
++# a pair that does not drift is left alone
++d = YawDrift()
++errors, _, _ = wear(d, 120, 0.0, look=40)
++assert abs(d.rate) < 0.12 and slope(errors) < 0.08, (d.rate, slope(errors))
++
++# it comes and goes: followed within seconds, both ways
++d = YawDrift()
++_, t, off = wear(d, 60, -0.65)
++for drift in (0.0, -0.65):
++    _, t, off = wear(d, 6, drift, t=t, off=off)
++    assert abs(d.rate - drift) < 0.15, (drift, d.rate)
++
++# without raw gyro data, sightings of the laptop are enough
++d = YawDrift()
++_, t, off = wear(d, 60, 0.5, sight=2.0, raw=False)
++assert abs(d.rate - 0.5) < 0.15, d.rate
++
++# a long steady turn is not taken for drift
++d = YawDrift()
++_, t, off = wear(d, 40, 0.3)
++wear(d, 3, 8.0, t=t, off=off)
++assert abs(d.rate - 0.3) < 0.12, d.rate
++
++# kept between runs, but not a broken file or an old one
++path = os.path.join(tempfile.mkdtemp(), "drift.json")
++d = YawDrift(path)
++assert d.rate == 0.0
++wear(d, 70, -0.65)
++d.save()
++assert abs(YawDrift(path).rate + 0.65) < 0.12
++with open(path) as f:
++    kept = json.load(f)
++for bad in (dict(kept, t=0), dict(kept, rate=50), {}, []):
++    with open(path, "w") as f:
++        json.dump(bad, f)
++    assert YawDrift(path).rate == 0.0
++
++# through Head: corrected, and switching it off does not move the view
++from refract.core import head as H                          # noqa: E402
++
++H.CONFIG_DIR = tempfile.mkdtemp()
++h = H.Head()
++h.filter_drift(True)
++rng = random.Random(2)
++h.v = type("V", (), {})()
++for i in range(60 * HZ):
++    h.v.last_aux = (tuple(math.radians(rng.gauss(.6, .3)) for _ in "xyz"),
++                    (0, 0, 1), 30.0)
++    h._on((0.0, 0.0, (-0.65 * i / HZ + 180) % 360 - 180), None,
++          i * 1000 // HZ, i)
++    if i == 20 * HZ:
++        h.recenter()
++seen = (h.euler[2] - h.eref[2] + 180) % 360 - 180
++assert abs(seen) < 4.0, seen                    # 26 degrees without
++h.filter_drift(False)
++after = (h.euler[2] - h.eref[2] + 180) % 360 - 180
++assert abs(after - seen) < 1e-6
++assert abs(h.euler[2] - (-0.65 * i / HZ)) < 1e-6
++print("drift: ok")
 diff --git a/tests/test_laptop_lock.py b/tests/test_laptop_lock.py
 new file mode 100644
 index 0000000..1afbca1
@@ -2554,6 +3259,54 @@ index 0000000..1afbca1
 +            page.draw(img, ImageDraw.Draw(img), None, time.time())
 +            pages.append(img)
 +        assert len({p.tobytes() for p in pages}) == 4
+diff --git a/tests/test_theme.py b/tests/test_theme.py
+new file mode 100644
+index 0000000..b7fbd73
+--- /dev/null
++++ b/tests/test_theme.py
+@@ -0,0 +1,42 @@
++"""Interface colours follow the wallpaper palette. No glasses needed."""
++import json
++import os
++import sys
++import tempfile
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++path = os.path.join(tempfile.mkdtemp(), "colors.json")
++os.environ["REFRACT_PALETTE"] = path
++
++from refract.core import theme                              # noqa: E402
++from refract.core.render import text_panel                  # noqa: E402
++
++own = theme.TEXT
++assert theme.refresh(0) == 0 and theme.TEXT == own          # no file
++
++names = {entry for _, entry in theme.COLOURS.values()}
++
++
++def write(colour, **more):
++    with open(path + ".new", "w") as f:
++        json.dump(dict({n: colour for n in names}, **more), f)
++    os.replace(path + ".new", path)
++
++
++write("#102030", source=3)
++assert theme.refresh(0.5) == 0                              # not yet due
++assert theme.refresh(2) == 1
++assert theme.TEXT == (16, 32, 48, 255)
++assert theme.BG == (16, 32, 48, 238)                        # opacity is ours
++assert theme.refresh(4) == 1                                # unchanged
++
++with open(path, "w") as f:
++    f.write('{"background": "#ff')                          # half written
++assert theme.refresh(6) == 1 and theme.TEXT == (16, 32, 48, 255)
++write("#ffffff")
++assert theme.refresh(8) == 2 and theme.TEXT == (255,) * 4
++
++os.remove(path)
++assert theme.refresh(10) == 2 and theme.TEXT == (255,) * 4  # keeps the last
++assert tuple(text_panel(["x"])[0, 0]) == (255, 255, 255, 170)
++print("theme: ok")
 diff --git a/tools/calibrate-lock.sh b/tools/calibrate-lock.sh
 new file mode 100755
 index 0000000..25a90af
@@ -2656,10 +3409,10 @@ index 0000000..ae7dec0
 +exec hyprland-share-picker "$@"
 diff --git a/tools/laptop-lock.py b/tools/laptop-lock.py
 new file mode 100755
-index 0000000..1830fac
+index 0000000..5fc6b6f
 --- /dev/null
 +++ b/tools/laptop-lock.py
-@@ -0,0 +1,374 @@
+@@ -0,0 +1,373 @@
 +#!/usr/bin/env python3
 +"""Center Refract's screens on the laptop panel, seen by the glasses camera.
 +
@@ -2962,8 +3715,7 @@ index 0000000..1830fac
 +            from refract.ctl import send
 +            send("recenter")
 +            notify("Laptop screen not found: recentered instead")
-+        lit_for = (time.monotonic() - emitter.since
-+                   if emitter and emitter.on else None)
++        lit_for = emitter.lit_for() if emitter else None
 +        found, method = finder.find(gray, lit_for, asked=bool(deadline))
 +        if found and method != how:
 +            print("finding the laptop by %s" % method, flush=True)

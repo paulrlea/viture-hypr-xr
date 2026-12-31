@@ -65,9 +65,28 @@ was tuned on one ThinkPad; other laptops may need `UNIT` in
 `refract/core/beacon.py` and the `BEACON_` values in `tools/laptop-lock.py`
 changed. Without a beacon it looks for a bright, screen-shaped area.
 
+Keep the webcam shutter open: with it closed, the ThinkPad's camera puts the
+emitter out after about 3 seconds, and Refract can only relight it in turns.
+
 The webcam light stays on while the beacon runs. The beacon stops while another
 program uses the webcam. To turn it off, set `"laptop_beacon": false` under
 `"global"` in Refract's `config.json`.
+
+## Yaw drift
+
+On the Luma Pro here the view turned by itself, 0.65 to 0.8 degrees a second.
+Refract learns that rate while your head is at rest and from sightings of the
+beacon, and subtracts it. Over 130 seconds, 100 degrees of drift became 5. Turn
+it off in Global Settings, "Remove yaw drift". The Diagnostics page shows the
+rate.
+
+[How the beacon and the drift correction work](docs/tracking.md)
+
+## Colours
+
+If matugen writes `~/.config/ml4w/colors/colors.json` (as the ML4W dotfiles
+do), Refract's menu takes its colours from there and follows the wallpaper.
+`REFRACT_PALETTE` names another file. Otherwise it keeps its own colours.
 
 ## NVIDIA laptops
 
