@@ -3,11 +3,28 @@
 VITURE XR glasses on Hyprland: virtual desktop screens, WebXR in the browser,
 YouTube VR and local VR video.
 
-**Tested on one machine only:** VITURE Luma Pro, Fedora 45, Hyprland with the
-Lua config, Intel UHD + NVIDIA GTX 1650 Ti (driver 620.85.02). Other VITURE
-models, AMD graphics and other distributions are untested. Other brands will
-not work as is: the 3D switching uses VITURE's SDK, and the Monado driver has
-the Luma Pro's field of view built in.
+## Hardware used
+
+Everything here was built and tested on this one setup:
+
+| Part | Model | Used for |
+|---|---|---|
+| Glasses | VITURE Luma Pro (USB `35ca:1121`), 1920x1080 per eye at 60 Hz in side-by-side mode | display, head tracking (gyroscope and accelerometer) |
+| Glasses camera | built in, a Sonix USB camera (`0c45:636b`), used at 640x360, 30 fps | finding the laptop |
+| Laptop | Lenovo ThinkPad X1 Extreme Gen 3, Core i7-10850H, 32 GB RAM, 3840x2160 screen | everything runs here |
+| Laptop camera | Windows Hello webcam with infrared camera and emitter (Azurewave, `13d3:5405`) | the emitter is the [beacon](docs/tracking.md) |
+| Graphics | NVIDIA GTX 1650 Ti Mobile, driver 620.85.02 | drives the glasses, over USB-C |
+| | Intel UHD Graphics | drives the laptop screen |
+
+Software: Fedora 45, kernel 7.3.10, Hyprland 0.57.2 with the Lua config.
+
+**What you need:** the glasses, and a USB-C port that carries DisplayPort. The
+infrared camera is optional: without one, Refract finds the laptop by its bright
+screen, which is less reliable.
+
+**Not tested:** other VITURE models, AMD graphics and other distributions. Other
+brands will not work as is: the 3D switching uses VITURE's SDK, and the Monado
+driver has the Luma Pro's field of view built in.
 
 ## What it sets up
 
