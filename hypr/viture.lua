@@ -3,10 +3,17 @@
 local home = os.getenv("HOME")
 local refract = (os.getenv("VITURE_XR_HOME") or home .. "/.local/share/viture-xr") .. "/refract"
 
--- Refract: recenter the screens (the VR view while VR runs)
-hl.bind("SUPER + CTRL + SPACE", hl.dsp.exec_cmd(refract .. "/tools/calibrate-lock.sh"), { description = "Refract: recenter" })
+-- Etalon (the patched Refract): recenter the screens (the VR view while VR runs)
+hl.bind("SUPER + CTRL + SPACE", hl.dsp.exec_cmd(refract .. "/tools/calibrate-lock.sh"), { description = "Etalon: recenter" })
 hl.bind("SUPER + CTRL + minus", hl.dsp.exec_cmd(home .. "/.local/bin/viture-depth less"), { description = "VR depth: less" })
 hl.bind("SUPER + CTRL + equal", hl.dsp.exec_cmd(home .. "/.local/bin/viture-depth more"), { description = "VR depth: more" })
+
+-- Etalon's screens keep their size and place when this config is reloaded, as each new
+-- wallpaper may do. Etalon writes the file while it runs; without it nothing happens.
+do
+    local rules = loadfile((os.getenv("XDG_RUNTIME_DIR") or "") .. "/refract-monitors.lua")
+    if rules then rules() end
+end
 
 -- VR: composite on the NVIDIA GPU for ONE login, armed by ~/.local/bin/vr-gpu.
 -- The flag holds the session that armed it, so a reload there leaves it alone.
@@ -35,12 +42,12 @@ do
     end
 end
 
--- VR: start the browser after a login asked for from Refract's menu
+-- VR: start the browser after a login asked for from Etalon's menu
 hl.on("hyprland.start", function()
     hl.exec_cmd(refract .. "/tools/vr-session.sh start")
 end)
 
--- start Refract when the glasses are plugged in
+-- start Etalon when the glasses are plugged in
 hl.on("hyprland.start", function()
     hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP AQ_DRM_DEVICES && systemctl --user restart refract-autostart")
 end)

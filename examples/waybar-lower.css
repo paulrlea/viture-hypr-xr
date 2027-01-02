@@ -1,4 +1,4 @@
-/* Your own style, and the slim bar on Refract's lower screens. */
+/* Your own style, and the slim bar on Etalon's small screens. */
 @import 'style.css';
 
 window#waybar.lower .modules-left { margin: 8px 0 0 0; }

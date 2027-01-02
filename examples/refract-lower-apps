@@ -1,6 +1,6 @@
 #!/usr/bin/python3
-"""Put the usual apps on Refract's lower screens. Refract runs this when those
-screens appear ("lower_command" under "desk" in ~/.config/refract/config.json).
+"""Put the usual apps on Etalon's small screens. Etalon runs this when the
+lower ones appear ("lower_command" under "desk" in ~/.config/refract/config.json).
 An app that is open already is moved there, the others are started.
 
 Edit APPS to change what goes where; the first of a screen is the leftmost."""
@@ -18,6 +18,8 @@ APPS = {
     "refract-lower-right": [
         ("notes-lower", "kitty --class notes-lower --title Notes nano"),
     ],
+    "refract-upper-left": [],
+    "refract-upper-right": [],
 }
 
 
@@ -34,15 +36,20 @@ def window(name):
 
 
 def workspaces(wait=10.0):
-    """{screen: its workspace}, once both screens are there."""
+    """{screen: its workspace}, once all are there, or no more have come for
+    two seconds: a row can be switched off."""
     end = time.monotonic() + wait
+    before, since = {}, time.monotonic()
     while time.monotonic() < end:
         found = {m["name"]: m["activeWorkspace"]["id"] for m in ask("monitors")
                  if m["name"] in APPS}
-        if len(found) == len(APPS):
+        if len(found) != len(before):
+            before, since = found, time.monotonic()
+        if len(found) == len(APPS) or (
+                found and time.monotonic() - since > 2.0):
             return found
         time.sleep(0.3)
-    sys.exit("the lower screens are not there")
+    sys.exit("the small screens are not there")
 
 
 def main():

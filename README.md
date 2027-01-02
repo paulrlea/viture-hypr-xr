@@ -3,6 +3,11 @@
 VITURE XR glasses on Hyprland: virtual desktop screens, WebXR in the browser,
 YouTube VR and local VR video.
 
+The virtual screens are **Etalon**, a modified version of
+[Refract](https://github.com/parheliatech/refract) by Parhelia Technology. Inside
+it is still called `refract`: the folder, the settings in `~/.config/refract`,
+the service and the monitors. The commands are `etalon` and `etalon-ctl`.
+
 ## Hardware used
 
 Everything here was built and tested on this one setup:
@@ -19,7 +24,7 @@ Everything here was built and tested on this one setup:
 Software: Fedora 45, kernel 7.3.10, Hyprland 0.57.2 with the Lua config.
 
 **What you need:** the glasses, and a USB-C port that carries DisplayPort. The
-infrared camera is optional: without one, Refract finds the laptop by its bright
+infrared camera is optional: without one, Etalon finds the laptop by its bright
 screen, which is less reliable.
 
 **Not tested:** other VITURE models, AMD graphics and other distributions. Other
@@ -30,7 +35,7 @@ driver has the Luma Pro's field of view built in.
 
 | Part | Source | What this repo adds |
 |---|---|---|
-| Virtual screens | [Refract](https://github.com/parheliatech/refract) | Hyprland support, laptop-camera screen lock, drift removal, lower screens, notifications in view, VR menu entry |
+| Virtual screens | [Refract](https://github.com/parheliatech/refract) | the patch that makes it **Etalon**: Hyprland support, laptop-camera screen lock, drift removal, small screens above and below, nods, focus by gaze, cinema mode, notifications in view, VR menu entry |
 | OpenXR headset | [Monado](https://monado.freedesktop.org) | a driver for the glasses |
 | Head tracking | [XRLinuxDriver](https://github.com/wheaney/XRLinuxDriver) | config |
 | Browser | official Chromium snapshot (pinned) | launcher and NVIDIA workarounds |
@@ -58,40 +63,60 @@ Using the VITURE SDK, which Refract's installer downloads, means accepting
 1. USB access: `sudo ~/.local/share/viture-xr/refract/tools/install-udev-rule.sh`
 2. Add to your `hyprland.lua`:
    `dofile(os.getenv("HOME") .. "/.config/hypr/viture.lua")`
-3. Screen sharing without a picker: `~/.local/share/viture-xr/refract/tools/hypr-setup.sh`
+3. Screen sharing without a picker, and Hyprland told about the screens: `~/.local/share/viture-xr/refract/tools/hypr-setup.sh`
 4. Make sure `~/.local/bin` is on your `PATH`, then log out and back in.
 
 ## Use
 
-- **Virtual screens:** plug in the glasses; Refract starts by itself.
+- **Virtual screens:** plug in the glasses; Etalon starts by itself.
 - **WebXR:** `monado-viture`, then in another terminal `chromium-xr URL`.
-  Ctrl+C in the first stops VR and brings Refract back.
+  Ctrl+C in the first stops VR and brings Etalon back.
 - **YouTube VR:** same, then click the cardboard icon in the video player.
 - **Video files:** `xrdome-luma FILE` (Shift+R recenters).
-- **From Refract's menu:** Global Settings, "VR browser", twice. It logs out,
+- **From Etalon's menu:** Global Settings, "VR browser", twice. It logs out,
   and your next login starts VR on the NVIDIA GPU.
 
 Keys: Super+Ctrl+Space recenter, Super+Ctrl+minus / equals less / more depth.
 
-## Lower screens
+## Small screens above and below
 
-Desk's settings, "Lower screens": a second, shorter monitor under each side
-screen, a little nearer and leaning back, for messages and system monitors.
-Look down about 9 degrees while facing a side and the view glides to it; look
-up and it glides back. The angle, height, lean and distance are in the same
-menu. Only on Hyprland.
+Desk's settings, "Lower screens" and "Upper screens": a second, shorter monitor
+under and over each side screen, a little nearer and tipped towards you, for
+messages and system monitors. Only on Hyprland.
+
+**Nod to reach them.** While facing a side screen, one quick nod down moves the
+view a row down, a nod up moves it a row up, and it stays there with your head
+level. Three nods still open the menu. "Nod size" sets how big a nod must be.
+"Change rows by: looking" holds a row only while you look down or up instead.
 
 - `examples/refract-lower-apps` opens programs on them. Copy it to
   `~/.local/bin`, edit the list, and set
   `"lower_command": "~/.local/bin/refract-lower-apps"` under `"desk"` in
-  `~/.config/refract/config.json` while Refract is closed.
+  `~/.config/refract/config.json` while Etalon is closed.
 - `examples/waybar-lower.jsonc` and `.css` give them a slim Waybar on the side.
 
 ## Looking at a screen
 
 "Draw in the screen I look at" dims the others and moves them back a little.
-"Keyboard follows my gaze" also gives it the keyboard. Both are in Desk's
-settings and off at first.
+"Keyboard + mouse follow gaze" gives it the focus, as the keys for its workspace
+would: after 0.4 seconds ("Follow gaze after"), and not while the mouse is
+moving. Both are in Desk's settings and off at first.
+
+## Cinema mode
+
+One big flat screen for films, fixed to your view instead of the room. Look at
+the screen with the film and choose "Cinema mode: this screen" in the menu, or
+run `etalon-ctl cinema`; the same again leaves it. Nods and gaze do nothing
+meanwhile, and the laptop lock's camera and infrared light are off. New, and not
+yet tried with a whole film.
+
+## New wallpapers and other reloads
+
+Hyprland forgets monitors made by a program when it reloads its config, which
+matugen makes it do for every wallpaper. Etalon keeps them in
+`$XDG_RUNTIME_DIR/refract-monitors.lua`, and `hypr/viture.lua` loads that, so a
+reload leaves the screens alone. (`tools/hypr-setup.sh` adds the same to
+`custom.lua`, which the ML4W dotfiles load.)
 
 ## Notifications
 
@@ -102,7 +127,7 @@ Settings, "Notifications in view".
 
 ## Laptop lock
 
-Refract keeps its screens centred on the laptop, which it finds with the glasses
+Etalon keeps its screens centred on the laptop, which it finds with the glasses
 camera. If the laptop has a Windows Hello infrared camera, its emitter is
 blinked as a beacon, so windows and other screens are not mistaken for it. This
 was tuned on one ThinkPad; other laptops may need `UNIT` in
@@ -110,26 +135,26 @@ was tuned on one ThinkPad; other laptops may need `UNIT` in
 changed. Without a beacon it looks for a bright, screen-shaped area.
 
 Keep the webcam shutter open: with it closed, the ThinkPad's camera puts the
-emitter out after about 3 seconds, and Refract can only relight it in turns.
+emitter out after about 3 seconds, and Etalon can only relight it in turns.
 
 The webcam light stays on while the beacon runs. The beacon stops while another
 program uses the webcam. To turn it off, set `"laptop_beacon": false` under
-`"global"` in Refract's `config.json`.
+`"global"` in Etalon's `config.json`.
 
-## Yaw drift
+## Drift
 
-On the Luma Pro here the view turned by itself, 0.65 to 0.8 degrees a second.
-Refract learns that rate while your head is at rest and from sightings of the
-beacon, and subtracts it. Over 130 seconds, 100 degrees of drift became 5. Turn
-it off in Global Settings, "Remove yaw drift". The Diagnostics page shows the
-rate.
+On the Luma Pro here the view turned by itself, 0.65 to 0.8 degrees a second on
+most days and 2.4 on a bad one. Etalon learns that rate while your head is at
+rest and from sightings of the beacon, and subtracts it: on the bad day, 2.2
+degrees a second became 0.02 with the head still. Turn it off in Global
+Settings, "Remove drift". The Diagnostics page shows the rate.
 
 [How the beacon and the drift correction work](docs/tracking.md)
 
 ## Colours
 
 If matugen writes `~/.config/ml4w/colors/colors.json` (as the ML4W dotfiles
-do), Refract's menu takes its colours from there and follows the wallpaper.
+do), Etalon's menu takes its colours from there and follows the wallpaper.
 `REFRACT_PALETTE` names another file. Otherwise it keeps its own colours.
 
 ## NVIDIA laptops

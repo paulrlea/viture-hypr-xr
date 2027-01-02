@@ -1,15 +1,17 @@
-// Waybar with a slim bar on the left side of Refract's lower screens. The first
+// Waybar with a slim bar on the left side of Etalon's small screens. The first
 // entry is your own bar, kept off them: put its file in "include".
 // With the ML4W dotfiles, save this as config-custom in the theme's folder and
 // the style as style-custom.css beside its style.css; they are picked up.
 [
     {
-        "output": ["!refract-lower-left", "!refract-lower-right", "*"],
+        "output": ["!refract-lower-left", "!refract-lower-right",
+                   "!refract-upper-left", "!refract-upper-right", "*"],
         "include": ["~/.config/waybar/config"]
     },
     {
         "name": "lower",
-        "output": ["refract-lower-left", "refract-lower-right"],
+        "output": ["refract-lower-left", "refract-lower-right",
+                   "refract-upper-left", "refract-upper-right"],
         "layer": "top",
         "position": "left",
         "width": 46,

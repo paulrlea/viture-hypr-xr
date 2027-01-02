@@ -1,8 +1,8 @@
 # How the beacon and the drift correction work
 
 The glasses report which way the head points, but not where the laptop is, and
-their sense of left and right slowly turns by itself. Two parts of the Refract
-patch deal with that:
+their sense of left and right slowly turns by itself. Two parts of Etalon, the
+patched Refract, deal with that:
 
 - the **beacon** finds the laptop with the glasses camera, a fixed point in the
   room to line the screens up with;
@@ -13,7 +13,7 @@ Everything here was measured on one VITURE Luma Pro and one ThinkPad.
 
 ## The beacon
 
-Code: `refract/core/beacon.py` and `tools/laptop-lock.py` in the patched Refract.
+Code: `refract/core/beacon.py` and `tools/laptop-lock.py` in Etalon.
 
 ### The signal
 
@@ -23,7 +23,7 @@ frame of that camera, which runs at 15 frames a second. So it blinks at 7.5 Hz.
 The eye does not see it; the glasses camera does, as a dot in the bezel above
 the screen.
 
-Refract switches the mode on through the camera's face authentication control
+Etalon switches the mode on through the camera's face authentication control
 (a USB video extension defined by Microsoft; unit 14, selector 6 on this
 ThinkPad) and keeps the camera streaming, because streaming is what lights the
 emitter. The pictures are shrunk to 16x9 pixels and used only to check that the
@@ -50,7 +50,7 @@ ThinkPad the screen is 19.6 gaps wide. That places the side screens at its edges
 ### Using it
 
 A sighting counts once at least 7 of 8 looks in a row (0.8 seconds) agree. Then,
-at most every 2 seconds, Refract moves its centre towards the laptop, gliding
+at most every 2 seconds, Etalon moves its centre towards the laptop, gliding
 over about a second. It ignores errors under 1 degree, sightings more than 12
 degrees from the centre of view, and corrections that would jump the centre by
 more than 12 degrees. If no beacon has been seen, it falls back to looking for
@@ -67,7 +67,7 @@ a bright, screen-shaped area.
   jumped to it. A dot must now stand out sideways too, and dots near the
   expected place are preferred.
 - **The webcam shutter.** With it closed, this camera puts the emitter out after
-  about 3 seconds while still reporting it on. Refract notices, rests for 3
+  about 3 seconds while still reporting it on. Etalon notices, rests for 3
   seconds and starts it again. Leaving the shutter open avoids this.
 - **USB bandwidth.** Streaming the infrared camera can starve the webcam, so the
   emitter is released while another program uses either.
@@ -90,7 +90,8 @@ says nothing about left and right. So the error collects in yaw.
 On the Luma Pro here the reported yaw turned 0.65 to 0.8 degrees a second with
 the head at rest, about 40 degrees a minute. The raw gyro shows an offset of
 similar size at rest, so the likely cause is an offset that the firmware does
-not fully remove. The rate is nearly constant for minutes, then can change.
+not fully remove. The rate is nearly constant for minutes, then can change. On
+another day it was 2.2 to 2.4 degrees a second throughout.
 
 ### Learning the rate
 
@@ -99,7 +100,9 @@ There are two sources of measurements, collected all the time:
 - **A head at rest.** Over each half second, if the raw gyro is free of jitter
   (standard deviation under 0.7 degrees a second), whatever yaw still does is
   taken as drift. The test is on jitter and not on speed, because the drift
-  itself looks like a slow turn.
+  itself looks like a slow turn. Rates up to 6 degrees a second are believed;
+  above 2, the gyro must also show that the head is not turning. (The limit was 2
+  once. With a drift of 2.4, most true readings were then thrown away.)
 - **The beacon.** The laptop does not move. If it appears to have moved between
   two sightings 4 to 40 seconds apart, that movement divided by the time is the
   drift. Longer gaps count for more.
@@ -128,7 +131,15 @@ really was:
 | As reported by the glasses | 100 degrees |
 | With the drift removed | 4.7 degrees |
 
-This was measured just before the faster reaction to changes was added.
+This was measured just before the faster reaction to changes was added. On the
+day of the larger drift, over 30 seconds with the head still, 2.2 degrees a
+second as reported became 0.02.
+
+### The laptop's height
+
+Pitch does not drift: gravity keeps it within 0.3 degrees. What wandered was the
+centre, which jumped to each sighting of the laptop. It is now the median of the
+last 15 sightings, and follows when 5 new ones agree that the laptop has moved.
 
 ### Limits
 
@@ -141,12 +152,12 @@ This was measured just before the faster reaction to changes was added.
 
 ## Checking and adjusting
 
-- **Diagnostics page** in Refract's menu: the camera picture with the beacon
+- **Diagnostics page** in Etalon's menu: the camera picture with the beacon
   ringed, the state of the emitter, and "Drift removed".
-- **Switches:** Global Settings, "Remove yaw drift"; `"laptop_beacon": false`
-  under `"global"` in Refract's `config.json`.
+- **Switches:** Global Settings, "Remove drift"; `"laptop_beacon": false`
+  under `"global"` in Etalon's `config.json`.
 - **Another laptop:** `UNIT` in `beacon.py`, and `BEACON_WIDTH` and
   `BEACON_CENTER` in `laptop-lock.py`, describe this ThinkPad.
-- **Record the sensors:** start Refract with `REFRACT_IMU_LOG=FILE`.
+- **Record the sensors:** start Etalon with `REFRACT_IMU_LOG=FILE`.
 - **Tests, no glasses needed:** `tests/test_laptop_lock.py` and
   `tests/test_drift.py`.

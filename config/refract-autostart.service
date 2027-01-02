@@ -1,5 +1,5 @@
 [Unit]
-Description=Start Refract when the VITURE glasses are plugged in
+Description=Start Etalon when the VITURE glasses are plugged in
 PartOf=graphical-session.target
 After=graphical-session.target
 

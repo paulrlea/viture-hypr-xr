@@ -1,8 +1,454 @@
+diff --git a/README.md b/README.md
+index e43eb79..46f4dc0 100644
+--- a/README.md
++++ b/README.md
+@@ -1,23 +1,28 @@
+ <h1 align="center">
+   <img src="assets/icons/refract-128.png" width="96" alt=""><br>
+-  Refract
++  Etalon
+ </h1>
+ <p align="center"><em>A Linux desktop shell for VITURE XR glasses.</em></p>
+ 
++Etalon is a modified version of [Refract](https://github.com/parheliatech/refract)
++by Parhelia Technology (MIT licence, see LICENSE). It adds Hyprland support, a
++laptop lock, small screens reached by nodding, and more. Inside, it is still
++called `refract`: the Python package, `~/.config/refract` and the monitors.
++
+ <p align="center">
+   <img src="assets/hud.png" width="720"
+-       alt="The Refract menu open over Desk: live settings, global settings, and quitting.">
++       alt="The Etalon menu open over Desk: live settings, global settings, and quitting.">
+ </p>
+ 
+-Put the glasses on and Refract gives you **Desk**: three virtual monitors
++Put the glasses on and Etalon gives you **Desk**: three virtual monitors
+ around you, the middle one mirroring your laptop screen. **Display Handoff**
+ hands your desktop straight back to the laptop when someone walks up.
+ 
+ This is the user's manual. Contents:
+ [Quick start](#quick-start) ·
+-[Controlling Refract: temple taps](#controlling-refract-temple-taps) ·
++[Controlling Etalon: temple taps](#controlling-etalon-temple-taps) ·
+ [The HUD](#the-hud) ·
+-[Desk](#refract-desk) ·
++[Desk](#etalon-desk) ·
+ [Display Handoff](#display-handoff) ·
+ [Global settings](#global-settings) ·
+ [Commands](#commands) ·
+@@ -28,30 +33,31 @@ This is the user's manual. Contents:
+ 
+ ## Quick start
+ 
+-1. [Install](#installing) Refract.
++1. [Install](#installing) Etalon.
+ 2. Plug the glasses into your laptop's USB-C port and wait for them to light up.
+-3. Start **Refract** from the app grid, or run `refract` in a terminal.
+-4. Refract switches the glasses to side-by-side 3D and asks you to **look
++3. Start **Etalon** from the app grid, or run `etalon` in a terminal.
++4. Etalon switches the glasses to side-by-side 3D and asks you to **look
+    straight ahead** while it counts down (about 4 seconds). That direction
+    becomes "forward" for the session.
+ 5. Your three screens appear. **Tap three times on the right temple** of the
+-   glasses to open the menu ([how](#controlling-refract-temple-taps)).
++   glasses to open the menu ([how](#controlling-etalon-temple-taps)).
+ 
+-When you quit, Refract puts your monitor layout back and returns the glasses
++When you quit, Etalon puts your monitor layout back and returns the glasses
+ to normal 2D, so you are never left in a half-changed state.
+ 
+ ---
+ 
+-## Controlling Refract: temple taps
++## Controlling Etalon: temple taps
+ 
+ Your hands are on a laptop and a fullscreen window on the glasses rarely
+-holds keyboard focus, so Refract is designed to be driven **by the glasses
++holds keyboard focus, so Etalon is designed to be driven **by the glasses
+ themselves**. The glasses' accelerometer feels a finger tap on the frame:
+ 
+ | Gesture | What it does |
+ |---|---|
+ | **Three taps on the right temple** | Opens the HUD menu. The same gesture again closes it. |
+ | **Three taps on the left temple** | **Recenters** your view: whichever way you are looking becomes "forward". |
++| **One quick nod, down or up** | With Desk's lower or upper screens on (Hyprland), while facing a side screen: moves the view one row down or up. It stays there with your head level until you nod back. *Change rows by* and *Nod size* in the Desk settings adjust it. |
+ 
+ From the HUD you reach everything else: switching experiences, every
+ setting, [About](#about-this-version), and quitting
+@@ -65,10 +71,10 @@ count: a tap has to be a short jolt along the temple, repeated three times on
+ the **same** side within about two seconds.
+ 
+ **The accelerometer stream.** Taps are detected from the glasses'
+-accelerometer, which Refract asks them to send at startup (**Global Settings →
++accelerometer, which Etalon asks them to send at startup (**Global Settings →
+ Accelerometer stream**, on by default). Head tracking works identically
+ either way. If your glasses cannot send the stream, or you turn it off,
+-Refract falls back to a much less reliable detector, so taps will often be
++Etalon falls back to a much less reliable detector, so taps will often be
+ missed.
+ 
+ **Other ways to open the HUD**, all on by default, for when taps are being
+@@ -77,14 +83,14 @@ fussy:
+ - **Three quick head-nods.** A quick, deliberate dip of the chin, down and back
+   up in well under a second, three times within about two seconds. Glancing
+   down to read or looking around will not trigger it.
+-- **The `H` key** (also `Ctrl+Super+R` or `Ctrl+Alt+R`), when the Refract
++- **The `H` key** (also `Ctrl+Super+R` or `Ctrl+Alt+R`), when the Etalon
+   window has keyboard focus. GNOME swallows most key combos, so `H` on its own
+   is the one to try.
+ - **The control command** from a terminal or a keyboard shortcut:
+-  `refract-ctl hud` (it always arrives, whatever has focus).
++  `etalon-ctl hud` (it always arrives, whatever has focus).
+ 
+ Each of these can be switched off in [Global settings](#global-settings), and
+-**Recenter** is also on `refract-ctl recenter` and the `R` key.
++**Recenter** is also on `etalon-ctl recenter` and the `R` key.
+ 
+ ---
+ 
+@@ -97,20 +103,20 @@ has two pages.
+ - **Desk's settings** ([list](#desk-settings)).
+ - **Global Settings**: things that apply everywhere
+   ([list](#global-settings)). Inside it: **About**, **Back**.
+-- **Quit Refract**: asks you to choose it a second time, so it cannot be hit
++- **Quit Etalon**: asks you to choose it a second time, so it cannot be hit
+   by accident.
+ 
+ **Choosing things.** Use whichever suits the moment:
+ - **Look and hold.** Look at a row; a bar fills under it over about a second,
+   then it fires. Looking down moves down the list.
+ - **Mouse.** Point and click; click outside the menu to dismiss it.
+-- **Keyboard** (when Refract has focus): `↑`/`↓` select, `←`/`→` change a
++- **Keyboard** (when Etalon has focus): `↑`/`↓` select, `←`/`→` change a
+   value, `Enter` or `Space` activates, `Esc` goes back one level and then
+   closes the menu.
+ 
+ ---
+ 
+-## Refract Desk
++## Etalon Desk
+ 
+ Desk puts three screens in front of you: two **virtual monitors** and a
+ **mirror of your laptop screen** in the middle. The two side screens are real
+@@ -125,7 +131,7 @@ screen that fills your view is wide, reaching a neighbour can mean a big head
+ turn. Ways to cut that:
+ - **Layout presets** (below), the quickest fix.
+ - **Bring a screen to you** with the keys `1` `2` `3` (left, middle, right)
+-  or `,` `.` (previous / next), or `refract-ctl left | centre | right`: the
++  or `,` `.` (previous / next), or `etalon-ctl left | centre | right`: the
+   whole row swings so that screen is straight ahead.
+ - **Follow my head**: the screens stay put until you look more than a set
+   angle away, then ease after you.
+@@ -145,6 +151,18 @@ Picking a preset sets *Fill view*, *Screen angle*, *Spacing* and (for
+ Compact) *Screen size* for you. Change any of those afterwards and it
+ becomes **Custom**. Your settings are saved automatically.
+ 
++### Cinema mode
++
++One big screen for films and series, fixed to your view: it does not follow your
++head. Put the film full screen on any monitor, look at it, and choose **Cinema
++mode: this screen** in the menu (or press `M`, or run `etalon-ctl cinema`).
++Choose **Leave cinema mode** to come back; the view is recentered then.
++
++`1` `2` `3`, `,` and `.` (or `etalon-ctl left | centre | right`) change the
++screen meanwhile. Nods and looking do nothing, and the laptop lock's camera and
++infrared light are off. *Cinema size* and *Cinema distance* appear in the menu
++while it is on; the distance is where your eyes meet, not how big it looks.
++
+ ### Desk settings
+ 
+ All in the HUD, live; each takes effect immediately.
+@@ -184,19 +202,19 @@ All in the HUD, live; each takes effect immediately.
+ 
+ ## Display Handoff
+ 
+-Someone walks up to your desk? **`refract-ctl handoff`** parks everything and
++Someone walks up to your desk? **`etalon-ctl handoff`** parks everything and
+ hands your desktop back to the laptop screen, and the same command resumes
+ exactly where you left off. **Bind it to a keyboard shortcut**: *Settings →
+-Keyboard → Custom Shortcuts → +*, name `Refract handoff`, command
+-`refract-ctl handoff`. (`refract-ctl park` and `refract-ctl resume` do each
++Keyboard → Custom Shortcuts → +*, name `Etalon handoff`, command
++`etalon-ctl handoff`. (`etalon-ctl park` and `etalon-ctl resume` do each
+ half.)
+ 
+-Refract also protects you from cable trouble. If the glasses are unplugged
++Etalon also protects you from cable trouble. If the glasses are unplugged
+ (or their display drops out) for more than about 3 seconds, it parks and asks
+ on the laptop whether to keep running or quit; plugging back in resumes by
+ itself. A brief wiggle shorter than that is ignored.
+ 
+-While parked, the glasses show your normal desktop and the Refract window is
++While parked, the glasses show your normal desktop and the Etalon window is
+ blank.
+ 
+ ---
+@@ -222,8 +240,8 @@ blank.
+ 
+ ### About this version
+ 
+-**Global Settings → About** shows the Refract version, the VITURE SDK version
+-it runs on, and the licence of each (Refract is MIT; the SDK is VITURE's). The
++**Global Settings → About** shows the Etalon version, the VITURE SDK version
++it runs on, and the licence of each (Etalon is MIT; the SDK is VITURE's). The
+ same is in `refract --version`.
+ 
+ ---
+@@ -242,19 +260,22 @@ Everything works from a terminal, whatever has keyboard focus.
+ | `--monitor DP-1` | Which output the glasses are, if auto-detection picks wrong |
+ | `--conflicts ask\|stop\|uninstall\|ignore` | What to do if another XR driver (Breezy Desktop, XRLinuxDriver) is holding the glasses |
+ | `--log-tap` | Print what the tap detector sees and decides, to debug taps |
+-| `--version` | Versions of Refract and the VITURE SDK |
++| `--version` | Versions of Etalon and the VITURE SDK |
+ 
+-**`refract-ctl <command>`** (a bare `python -m refract.ctl` in a checkout)
++**`etalon-ctl <command>`** (a bare `python -m refract.ctl` in a checkout)
+ 
+ `handoff` · `park` · `resume` · `recenter` · `hud` · `quit` ·
+ `left` · `centre` · `right` · `nearer` · `farther` · `smaller` ·
+ `bigger` · `curve` · `follow` · `fill` · `save`. It exits non-zero and says so
+-if Refract is not running or does not know the command.
++if Etalon is not running or does not know the command.
+ 
+ ---
+ 
+ ## Installing
+ 
++**The downloads and the clone below are the original Refract**, without
++Etalon's changes. Etalon itself installs with `./install.sh` from this checkout.
++
+ ### What you need
+ 
+ - **VITURE Pro XR glasses** (other models are untested), connected by USB-C in
+@@ -262,7 +283,7 @@ if Refract is not running or does not know the command.
+   so a video-only adapter will not work.
+ - **3DoF only.** The Pro XR has no cameras, so head *position* is not tracked,
+   only where you are looking.
+-- **Ubuntu 26.04 with GNOME 50 on Wayland.** That is what Refract is built and
++- **Ubuntu 26.04 with GNOME 50 on Wayland.** That is what Etalon is built and
+   tested on. Virtual monitors come from GNOME's own APIs, so there is no X11
+   path, and other GNOME versions are untested.
+ - **KDE Plasma 6 on Wayland is experimental**, and this version has not been
+@@ -281,9 +302,9 @@ sudo apt install ./refract_0.1.7_amd64.deb
+ 
+ Download the `.deb` from the
+ [Releases page](https://github.com/parheliatech/refract/releases). `apt` pulls
+-in everything Refract needs (GTK 4, GStreamer and PipeWire, moderngl and so
++in everything Etalon needs (GTK 4, GStreamer and PipeWire, moderngl and so
+ on) and installs the permission rule that lets your user talk to the glasses,
+-so nothing else is needed. Start **Refract** from the app grid, or run
++so nothing else is needed. Start **Etalon** from the app grid, or run
+ `refract`.
+ 
+ - **Upgrade:** the same command with the newer file. Your settings in
+@@ -310,7 +331,7 @@ with `packaging/build-appimage.sh`.
+ chmod +x Refract-*.AppImage
+ ./Refract-*.AppImage setup-usb     # once: USB access to the glasses, asks for sudo
+ ./Refract-*.AppImage
+-./Refract-*.AppImage ctl handoff   # what refract-ctl is elsewhere
++./Refract-*.AppImage ctl handoff   # what etalon-ctl is elsewhere
+ ```
+ 
+ It carries its own GTK, GStreamer and Python, and uses the system's graphics
+@@ -329,10 +350,10 @@ cd ~/Refract
+ The installer checks what you have, downloads VITURE's Linux SDK from VITURE
+ (it is not ours to ship, and using it means accepting VITURE's licence
+ agreement above), builds a local Python environment, renders an icon and adds
+-**Refract** to your app grid. It touches only `~/.local` and the checkout:
++**Etalon** to your app grid. It touches only `~/.local` and the checkout:
+ nothing system-wide, no root. `./install.sh --uninstall` takes it back out.
+ 
+-If Refract cannot reach the glasses from a checkout, a one-time helper
++If Etalon cannot reach the glasses from a checkout, a one-time helper
+ installs the permission rule (the only part that needs `sudo`):
+ `sudo tools/install-udev-rule.sh`. To build the `.deb` yourself:
+ `packaging/build-deb.sh`.
+@@ -342,7 +363,7 @@ installs the permission rule (the only part that needs `sudo`):
+ ## Where your settings are
+ 
+ Everything is in one file, `~/.config/refract/config.json`, saved automatically a second after you stop changing things.
+-To start over, delete it (or use Desk's *Reset layout*). Nothing Refract does
++To start over, delete it (or use Desk's *Reset layout*). Nothing Etalon does
+ to your displays survives a logout.
+ 
+ ---
+@@ -351,15 +372,15 @@ to your displays survives a logout.
+ 
+ | Symptom | What to try |
+ |---|---|
+-| Refract says the glasses **would not switch to side-by-side** and stops | The glasses' firmware sometimes refuses the mode switch, especially after many quick switches. **Unplug the USB-C cable for about 15 seconds**, plug it back in, and start again. A quick replug often is not enough. |
+-| Refract says the **VITURE library could not load** | The package is incomplete. Reinstall it (`sudo apt install --reinstall refract`), or re-run `./install.sh` from a checkout. |
+-| Won't start, or "SDK init() failed" | Something else has the glasses. Refract checks for this itself and offers to stop or remove it (Breezy Desktop is the usual culprit); or run `refract --conflicts stop`. |
++| Etalon says the glasses **would not switch to side-by-side** and stops | The glasses' firmware sometimes refuses the mode switch, especially after many quick switches. **Unplug the USB-C cable for about 15 seconds**, plug it back in, and start again. A quick replug often is not enough. |
++| Etalon says the **VITURE library could not load** | The package is incomplete. Reinstall it (`sudo apt install --reinstall refract`), or re-run `./install.sh` from a checkout. |
++| Won't start, or "SDK init() failed" | Something else has the glasses. Etalon checks for this itself and offers to stop or remove it (Breezy Desktop is the usual culprit); or run `refract --conflicts stop`. |
+ | Temple taps do nothing, or only sometimes | Check **Global Settings → Accelerometer stream** is **on** (the startup log says "extended report" when it is), tap three crisp times on the **same** side, and run `refract --log-tap` in a terminal to see what the detector sees. If your glasses refuse the stream, the log says so and taps fall back to the unreliable detector; use nods or the `H` key instead. |
+ | The HUD opens but keys do nothing | The desktop kept the keyboard focus. Use look-and-hold or the mouse, or click the glasses' display once. |
+ | Desk screens are black | Your session is not Wayland, or a dependency is missing: reinstall the package. |
+ | The pointer **freezes on a side screen** until the screen changes | A known GNOME 50 behaviour: a virtual monitor sends no new picture when only the pointer moves. Moving a window or typing refreshes it. |
+ | Side screens feel laggy | Fixed in 0.1.4. If you still see it after a Desk layout change, report it with `refract` run from a terminal. |
+-| The glasses are stuck in side-by-side after a crash | Unplug them for about 15 seconds; or start Refract and quit it normally, which returns them to 2D. |
++| The glasses are stuck in side-by-side after a crash | Unplug them for about 15 seconds; or start Etalon and quit it normally, which returns them to 2D. |
+ | Head tracking feels off | Run `refract --log-axis` and open an issue saying which axis each movement turns about. |
+ | `refract` runs an old version after installing the `.deb` | An old launcher from `./install.sh` in `~/.local/bin` is shadowing it. Run `./install.sh --uninstall` from your checkout. |
+ 
+@@ -369,7 +390,7 @@ to your displays survives a logout.
+ 
+ > ### ⚠️ An experiment, not a product
+ >
+-> Refract is a hobby project: partly to see how far an AI coding assistant
++> Etalon is a hobby project: partly to see how far an AI coding assistant
+ > could carry a real piece of hardware software end to end, partly to explore
+ > what a pair of 3DoF VITURE glasses is actually good for on Linux once you
+ > drive them directly instead of through someone else's app, and what kind of
+@@ -382,9 +403,9 @@ to your displays survives a logout.
+ > switches the glasses between 2D and side-by-side, so treat it as a
+ > workbench, not an appliance.
+ 
+-Refract talks to the glasses through VITURE's own SDK directly, rather than
++Etalon talks to the glasses through VITURE's own SDK directly, rather than
+ through Breezy Desktop's driver, so the two cannot run at the same time.
+-Refract offers to stop or remove Breezy Desktop for you if it finds it running.
++Etalon offers to stop or remove Breezy Desktop for you if it finds it running.
+ 
+ **Forks and contributions are very welcome.** If it is useful to you, you can
+ support the work at
+@@ -392,7 +413,7 @@ support the work at
+ 
+ ## Licences
+ 
+-Refract is MIT-licensed (`LICENSE`). It runs on VITURE's closed-source SDK
++Etalon is MIT-licensed (`LICENSE`). It runs on VITURE's closed-source SDK
+ library, which is VITURE's and is not covered by that licence; the full
+ accounting of everything it uses is in
+ [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).
+@@ -403,7 +424,7 @@ accounting of everything it uses is in
+ refract/            the application (python -m refract)
+   core/             head tracking, stereo renderer, capture, settings, handoff
+   shell/            the HUD menu and global settings
+-  desk/             Refract Desk
++  desk/             Etalon Desk
+ packaging/          the .deb and AppImage builds, and the SDK version pin
+ tools/              standalone hardware CLIs, IMU and tap probes, tap replay,
+                     MCU logger, blit benchmark, icon renderer,
+diff --git a/install.sh b/install.sh
+index 9dc0536..c1e30df 100755
+--- a/install.sh
++++ b/install.sh
+@@ -16,7 +16,8 @@ BIN="$HOME/.local/bin"
+ APPS="$DATA/applications"
+ ICONS="$DATA/icons/hicolor"
+ DESKTOP="$APPS/refract.desktop"
+-LAUNCHER="$BIN/refract"
++LAUNCHER="$BIN/refract"      # other tools start it by this name
++CTL="$BIN/etalon-ctl"
+ VENV="$REPO/.venv"
+ PY="$VENV/bin/python"
+ WITH_I3D=0
+@@ -27,8 +28,8 @@ warn() { printf '  \033[33m!!\033[0m   %s\n' "$*"; }
+ die()  { printf '  \033[31mfail\033[0m %s\n' "$*" >&2; exit 1; }
+ 
+ uninstall() {
+-  echo; say "removing Refract from ~/.local (the repo and venv stay put)"
+-  rm -f "$DESKTOP" "$LAUNCHER"
++  echo; say "removing Etalon from ~/.local (the repo and venv stay put)"
++  rm -f "$DESKTOP" "$LAUNCHER" "$BIN/etalon" "$CTL"
+   rm -f "$ICONS"/scalable/apps/refract.svg
+   for s in 16 24 32 48 64 128 256 512; do
+     rm -f "$ICONS/${s}x${s}/apps/refract.png"
+@@ -51,7 +52,7 @@ for arg in "$@"; do
+ done
+ 
+ echo
+-say "Refract installer"
++say "Etalon installer"
+ say "repo: $REPO"
+ echo
+ 
+@@ -125,9 +126,9 @@ if command -v gnome-shell >/dev/null; then
+ elif command -v kwin_wayland >/dev/null || command -v plasmashell >/dev/null; then
+   ok "KDE Plasma (experimental)"
+   command -v kscreen-doctor >/dev/null \
+-    || warn "kscreen-doctor not found -- Refract cannot find the glasses' display without it"
++    || warn "kscreen-doctor not found -- Etalon cannot find the glasses' display without it"
+ else
+-  warn "neither GNOME nor KDE Plasma found -- Refract needs one of them"
++  warn "neither GNOME nor KDE Plasma found -- Etalon needs one of them"
+ fi
+ 
+ if lsusb 2>/dev/null | grep -qi '35ca:'; then
+@@ -164,7 +165,7 @@ if ! CONFLICTS="$(cd "$REPO" && $CONFLICT_CHECK 2>/dev/null)"; then
+   echo
+   warn "Something else on this machine is holding the glasses:"
+   printf '%s\n' "$CONFLICTS"
+-  warn "USB access is exclusive. Refract offers to stop it -- or uninstall"
++  warn "USB access is exclusive. Etalon offers to stop it -- or uninstall"
+   warn "it -- every time it starts, so this can wait until then."
+   echo
+ fi
+@@ -225,18 +226,25 @@ ok "icons installed into the hicolor theme"
+ mkdir -p "$BIN"
+ cat > "$LAUNCHER" <<EOF
+ #!/usr/bin/env bash
+-# Refract launcher (generated by install.sh)
++# Etalon launcher (generated by install.sh)
+ cd "$REPO" || exit 1
+ if ! "$PY" -c 'import moderngl, gi; gi.require_version("Gtk", "4.0")' 2>/dev/null; then
+-  msg="Refract's Python environment is broken (often a system Python upgrade). Re-run: $REPO/install.sh"
++  msg="Etalon's Python environment is broken (often a system Python upgrade). Re-run: $REPO/install.sh"
+   echo "\$msg" >&2
+-  command -v notify-send >/dev/null && notify-send -i refract Refract "\$msg"
++  command -v notify-send >/dev/null && notify-send -i refract Etalon "\$msg"
+   exit 1
+ fi
+ exec "$PY" -m refract "\$@"
+ EOF
+ chmod +x "$LAUNCHER"
+-ok "launcher: $LAUNCHER"
++ln -sfn refract "$BIN/etalon"
++cat > "$CTL" <<EOF
++#!/usr/bin/env bash
++# Control a running Etalon (generated by install.sh)
++cd "$REPO" && exec "$PY" -m refract.ctl "\$@"
++EOF
++chmod +x "$CTL"
++ok "launcher: $BIN/etalon"
+ 
+ # ---------------------------------------------------------- desktop entry
+ mkdir -p "$APPS"
+@@ -244,7 +252,7 @@ cat > "$DESKTOP" <<EOF
+ [Desktop Entry]
+ Type=Application
+ Version=1.0
+-Name=Refract
++Name=Etalon
+ GenericName=XR Shell
+ Comment=Virtual monitors on VITURE Pro XR glasses
+ Exec=$LAUNCHER
+@@ -273,14 +281,14 @@ command -v gtk-update-icon-cache >/dev/null && \
+ echo
+ ok "installed"
+ echo
+-say "Launch it from your app grid (search 'Refract'), or:"
+-say "    refract"
++say "Launch it from your app grid (search 'Etalon'), or:"
++say "    etalon"
+ echo
+ say "Strongly recommended -- bind Display Handoff to a key, so you can hand"
+ say "the desktop back without hunting for a terminal:"
+ say "    Settings > Keyboard > Custom Shortcuts > +"
+-say "    Name:    Refract handoff"
+-say "    Command: $PY -m refract.ctl handoff"
++say "    Name:    Etalon handoff"
++say "    Command: $BIN/etalon-ctl handoff"
+ echo
+ if ! echo ":$PATH:" | grep -q ":$BIN:"; then
+   warn "$BIN is not on your PATH; use the app grid, or add it to ~/.profile"
 diff --git a/refract/__main__.py b/refract/__main__.py
-index 0b00855..ccaf7d8 100644
+index 0b00855..76e127e 100644
 --- a/refract/__main__.py
 +++ b/refract/__main__.py
-@@ -7,6 +7,9 @@ has to happen before the window is sized against it.
+@@ -7,7 +7,12 @@ has to happen before the window is sized against it.
  
  import argparse
  import math
@@ -10,12 +456,54 @@ index 0b00855..ccaf7d8 100644
 +import signal
 +import subprocess
  import sys
++import threading
++import time
  
  import numpy as np
-@@ -26,6 +29,20 @@ def parse_sim(spec):
+ 
+@@ -26,12 +31,65 @@ def parse_sim(spec):
      return (ry @ rx @ rz).astype("f4")
  
  
++class LaptopLock:
++    """The laptop lock's process, which cinema mode interrupts."""
++
++    def __init__(self, use_beacon=True):
++        self.use_beacon = use_beacon
++        self.process = None
++        self._leaving = None
++
++    def start(self):
++        self.stop()
++        if self._leaving:           # it still has the camera for a moment
++            try:
++                self._leaving.wait(2)
++            except subprocess.TimeoutExpired:
++                self._leaving.kill()
++            self._leaving = None
++        self.process = start_laptop_lock(self.use_beacon)
++        if self.process:
++            threading.Thread(target=self._watch, daemon=True,
++                             args=(self.process, time.monotonic())).start()
++
++    def _watch(self, process, since):
++        """Without the lock the view drifts, and nothing would say why: start
++        it again if it ends by itself. Not if it had only just started, since
++        then it cannot work, for instance without a camera."""
++        code = process.wait()
++        if self.process is process and time.monotonic() - since > 30:
++            print("  laptop lock  : ended (%s), starting it again" % code,
++                  flush=True)
++            self.start()
++
++    def stop(self):
++        if self.process and self.process.poll() is None:
++            # SIGINT, not terminate: it lets the tool close the camera
++            self.process.send_signal(signal.SIGINT)
++            self._leaving = self.process
++        self.process = None
++
++
 +def start_laptop_lock(use_beacon=True):
 +    """Run tools/laptop-lock.py --watch alongside us; the process, or None."""
 +    tool = os.path.join(os.path.dirname(__file__), "..", "tools",
@@ -33,7 +521,15 @@ index 0b00855..ccaf7d8 100644
  def main(argv=None):
      ap = argparse.ArgumentParser(
          prog="refract",
-@@ -43,7 +60,9 @@ def main(argv=None):
+-        description="Refract -- XR shell for the VITURE Pro XR glasses.")
++        description="Etalon -- XR shell for the VITURE Pro XR glasses.")
+     ap.add_argument("--version", action="version",
+-                    version=f"Refract {__version__} (VITURE SDK {SDK_VERSION})")
++                    version=f"Etalon {__version__} (VITURE SDK {SDK_VERSION})")
+     ap.add_argument("--test-card", action="store_true",
+                     help="run the core-runtime test card scene")
+     ap.add_argument("--scene", metavar="NAME",
+@@ -43,11 +101,13 @@ def main(argv=None):
      ap.add_argument("--monitor", default=None,
                      help="glasses output connector, e.g. DP-2 -- "
                           "auto-detected by EDID if omitted")
@@ -44,7 +540,12 @@ index 0b00855..ccaf7d8 100644
      ap.add_argument("--ipd", type=float, default=0.063)
      ap.add_argument("--no-imu", action="store_true")
      ap.add_argument("--allow-second", action="store_true",
-@@ -74,6 +93,8 @@ def main(argv=None):
+-                    help="start even if another Refract is running (they "
++                    help="start even if another Etalon is running (they "
+                          "will fight over the glasses and the layout)")
+     ap.add_argument("--conflicts", choices=["ask", "stop", "uninstall",
+                                             "ignore"], default="ask",
+@@ -74,6 +134,8 @@ def main(argv=None):
      ap.add_argument("--recenter-after", type=float, default=4.0)
      ap.add_argument("--platform", choices=["x11", "wayland", "any"],
                      default="any")
@@ -53,7 +554,16 @@ index 0b00855..ccaf7d8 100644
      ap.add_argument("--hud", action="store_true",
                      help="open the HUD at boot (for capture verification)")
      ap.add_argument("--capture", metavar="FILE",
-@@ -112,12 +133,18 @@ def main(argv=None):
+@@ -87,7 +149,7 @@ def main(argv=None):
+ 
+     other = already_running()
+     if other and not a.allow_second:
+-        print("  Refract is already running (pid %d).\n"
++        print("  Etalon is already running (pid %d).\n"
+               "  Two instances fight over the glasses, the desktop layout "
+               "and the control file.\n"
+               "  Quit it first, or:  python -m refract.ctl quit"
+@@ -112,12 +174,18 @@ def main(argv=None):
      backlight.recover_stale()
  
      cfg = config_mod.load()
@@ -72,15 +582,25 @@ index 0b00855..ccaf7d8 100644
          head.log_all_mcu = a.log_mcu
          try:
              imu_hz = int(cfg["global"].get("imu_rate", 240))
-@@ -198,7 +225,6 @@ def main(argv=None):
+@@ -192,15 +260,14 @@ def main(argv=None):
+         else:
+             msg = ("The glasses would not switch to side-by-side "
+                    "(%s is not reporting 3840x1080) -- unplug and replug "
+-                   "them, then start Refract again." % a.monitor)
++                   "them, then start Etalon again." % a.monitor)
+             print("  side-by-side : FAILED -- " + msg, flush=True)
+             # A fullscreen window on a 2D panel shows both eyes the same
              # squeezed half-image; do not start into that. The firmware
              # refuses set_3d now and then until the cable is reseated.
              import shutil
 -            import subprocess
              if shutil.which("notify-send"):
-                 subprocess.run(["notify-send", "-i", "refract", "Refract",
+-                subprocess.run(["notify-send", "-i", "refract", "Refract",
++                subprocess.run(["notify-send", "-i", "refract", "Etalon",
                                  msg], check=False)
-@@ -222,7 +248,20 @@ def main(argv=None):
+             head.stop()
+             App.hard_exit(1)    # the IMU is up; its SDK threads never join
+@@ -222,7 +289,18 @@ def main(argv=None):
      app.launch(FirstScene())
      if a.hud:
          app.hud.show()
@@ -88,26 +608,24 @@ index 0b00855..ccaf7d8 100644
 +    # Keep the screens locked onto the laptop panel. "laptop_lock": false
 +    # under "global" in config.json turns it off; "laptop_beacon": false only
 +    # stops it blinking the laptop's infrared emitter.
-+    tracker = None
 +    if (head and not a.windowed and not a.capture and not a.test_card
 +            and cfg["global"].get("laptop_lock", True)):
-+        tracker = start_laptop_lock(
-+            cfg["global"].get("laptop_beacon", True))
++        app.lock = LaptopLock(cfg["global"].get("laptop_beacon", True))
++        app.lock.start()
 +    try:
 +        app.run(capture=a.capture, capture_after=a.capture_after)
 +    finally:
-+        if tracker:
-+            # SIGINT, not terminate: it lets the tool close the camera
-+            tracker.send_signal(signal.SIGINT)
++        if app.lock:
++            app.lock.stop()
      App.hard_exit(0)      # the vendor SDK's deinit hangs
  
  
 diff --git a/refract/core/beacon.py b/refract/core/beacon.py
 new file mode 100644
-index 0000000..57588bf
+index 0000000..c7cced6
 --- /dev/null
 +++ b/refract/core/beacon.py
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,502 @@
 +"""The laptop's infrared emitter as a beacon for tools/laptop-lock.py.
 +
 +The emitter beside the webcam (made for face login) is lit on alternate frames
@@ -544,7 +1062,9 @@ index 0000000..57588bf
 +    lit = []
 +    for gray, (x, y) in zip(frames, track):
 +        columns = np.clip(x + along, 0, gray.shape[1] - 1)
-+        lit.append(np.mean([gray[y + drop + k, columns] > dark
++        rows = y + drop                 # near the edge of the frame the line
++        last = gray.shape[0] - 1        # through a tilted pair can leave it
++        lit.append(np.mean([gray[np.clip(rows + k, 0, last), columns] > dark
 +                            for k in (-1, 0, 1)]))
 +    return np.percentile(lit, 80) < 0.1
 +
@@ -608,6 +1128,35 @@ index 0000000..57588bf
 +        if np.percentile(raw[:, row, between], 90) > dark:
 +            return None
 +    return j - GAP_MAX, i - rise, lit, float(top)
+diff --git a/refract/core/conflicts.py b/refract/core/conflicts.py
+index d133794..cae50d2 100644
+--- a/refract/core/conflicts.py
++++ b/refract/core/conflicts.py
+@@ -629,13 +629,13 @@ def ask_desktop(found):
+     if not shutil.which("zenity"):
+         return None
+     lines = ["Something else is holding the VITURE glasses.", "",
+-             "USB access to them is exclusive, so Refract cannot read the "
++             "USB access to them is exclusive, so Etalon cannot read the "
+              "IMU or switch to side-by-side while this is running:", ""]
+     for c in active(found):
+         lines.append("• %s" % c.name)
+         for line in c.active:
+             lines.append("    %s" % line)
+-    p = _run(["zenity", "--question", "--title=Refract", "--width=560",
++    p = _run(["zenity", "--question", "--title=Etalon", "--width=560",
+               "--text=" + _escape("\n".join(lines)),
+               "--ok-label=Stop them",
+               "--cancel-label=Quit",
+@@ -675,7 +675,7 @@ def check(mode="ask", log=print):
+ 
+     log("")
+     log("  ! Something else is holding the glasses.")
+-    log("    USB access is exclusive: while this is running Refract cannot")
++    log("    USB access is exclusive: while this is running Etalon cannot")
+     log("    read the IMU or switch the display to side-by-side.")
+     log("")
+     report(found, log)
 diff --git a/refract/core/displaymode.py b/refract/core/displaymode.py
 index 2b5c84c..b1ee77d 100644
 --- a/refract/core/displaymode.py
@@ -818,10 +1367,10 @@ index 0000000..60c351c
 +    return False
 diff --git a/refract/core/drift.py b/refract/core/drift.py
 new file mode 100644
-index 0000000..4dffe4c
+index 0000000..79de574
 --- /dev/null
 +++ b/refract/core/drift.py
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,186 @@
 +"""Takes the steady yaw drift out of the glasses' head tracking.
 +
 +The gyroscope reports a small turn when there is none, and gravity cannot
@@ -847,7 +1396,10 @@ index 0000000..4dffe4c
 +
 +WINDOW_S = 0.5              # a moment to judge
 +QUIET_DPS = 0.7             # gyro jitter (standard deviation) of a head at rest
-+MAX_DPS = 2.0               # no drift is faster
++MAX_DPS = 6.0               # no drift is faster; 2.4 has been seen for minutes
++# A slow real turn can be as quiet, but the gyro then reports the turn. For a
++# drift above SLOW_DPS it must not: its own offset is about 1 deg/s.
++SLOW_DPS, STILL_DPS = 2.0, 2.0
 +KEEP = 30                   # measurements the median is taken over
 +ENOUGH = 5                  # and how many it takes to begin
 +# The drift comes and goes. When this many new measurements agree with each
@@ -944,9 +1496,11 @@ index 0000000..4dffe4c
 +            return
 +        n = self._n
 +        jitter = max(q / n - (s / n) ** 2 for s, q in zip(self._sum, self._sq))
++        turning = math.sqrt(sum((s / n) ** 2 for s in self._sum))
 +        rate = _wrap(yaw - self._start[1]) / span
 +        self._reset()
-+        if jitter <= QUIET_DPS ** 2 and abs(rate) <= MAX_DPS:
++        if (jitter <= QUIET_DPS ** 2 and abs(rate) <= MAX_DPS
++                and (abs(rate) <= SLOW_DPS or turning <= STILL_DPS)):
 +            self._learn(rate)
 +
 +    def sighted(self, error_deg, moved=True):
@@ -973,8 +1527,120 @@ index 0000000..4dffe4c
 +    def restart(self):
 +        """The centre was moved by hand: the next sighting has no history."""
 +        self._anchor = None
++
++
++# How high the laptop is. Pitch needs no rate taken out: gravity keeps the
++# reported angle within 0.3 degrees (measured over six minutes). What wanders
++# is a centre that jumps to every sighting, since one alone can be degrees off.
++PITCH_KEEP = 15             # sightings the median is taken over
++PITCH_AGREE_DEG = 1.5       # this many ENOUGH new ones agree this well, but
++PITCH_MOVED_DEG = 2.0       # not with the rest: the laptop or wearer moved
++
++
++class LaptopPitch:
++    """sighted() with each measurement of the laptop's pitch, in the reported
++    angle; returns the best estimate of it."""
++
++    def __init__(self):
++        self._seen = deque(maxlen=PITCH_KEEP)
++
++    def sighted(self, pitch):
++        self._seen.append(pitch)
++        new = list(self._seen)[-ENOUGH:]
++        if (len(self._seen) > ENOUGH
++                and max(new) - min(new) < PITCH_AGREE_DEG
++                and abs(median(new) - median(self._seen)) > PITCH_MOVED_DEG):
++            self._seen.clear()
++            self._seen.extend(new)
++        return median(self._seen)
++
++    def restart(self):
++        """The centre was set by hand: what was seen before no longer counts."""
++        self._seen.clear()
+diff --git a/refract/core/gesture.py b/refract/core/gesture.py
+index e08c8b6..cfb79f9 100644
+--- a/refract/core/gesture.py
++++ b/refract/core/gesture.py
+@@ -5,6 +5,7 @@ it can be tested against synthetic or recorded motion without anyone
+ wearing the glasses:
+ 
+   * `HeadBob` -- three quick nods (pitch dips and returns): toggles the HUD.
++  * `Nod` -- one quick nod, down or up: moves Desk's view a row.
+   * `AccelTap` -- three taps on one temple, from the accelerometer (the
+     glasses' extended report): right = HUD, left = recenter.
+   * `TempleTap` -- the same gesture from orientation alone (a small yaw
+@@ -91,6 +92,69 @@ class HeadBob:
+         return False
+ 
+ 
++class Nod:
++    """One quick nod: the head tips down (or up) and comes straight back.
++
++    A look at something also tips the head, but stays there; a turn to
++    another screen can dip on the way, but turns. So the head must be back
++    within MAX_S, and must not have turned meanwhile. Coming back it often
++    swings past the middle, hence the short pause after each nod."""
++
++    AMPLITUDE = 6.0         # degrees that count, unless update() says else
++    MAX_S = 0.6             # from passing that angle to being back
++    BACK = 0.4              # back: within this share of the nod's own size
++    TURN_DEG = 6.0          # more turning than this, or than TURN_SHARE of
++    TURN_SHARE = 0.6        # the nod, and it was a turn
++    PAUSE_S = 0.35
++    BASELINE_TAU = 0.6      # s; how fast "level" follows the head
++
++    def __init__(self):
++        self.reset()
++
++    def reset(self):
++        self._t = None
++        self._level = self._yaw = 0.0
++        self._way = 0               # +1 tipping down, -1 up, 0 neither
++        self._since = self._peak = self._turned = 0.0
++        self._quiet_until = -1e9
++
++    def _start_over(self, down, yaw):
++        self._level, self._yaw, self._way = down, yaw, 0
++
++    def update(self, t, down, yaw, amplitude=None):
++        """t in seconds, angles in degrees, down positive. Returns +1 once
++        for a nod down, -1 for a nod up, otherwise 0."""
++        amplitude = amplitude or self.AMPLITUDE
++        dt = None if self._t is None else t - self._t
++        self._t = t
++        if dt is None or not 0.0 <= dt < 0.25:      # the first, or a gap
++            self._start_over(down, yaw)
++            return 0
++        off = _wrap(down - self._level)
++        if not self._way:
++            a = min(1.0, dt / self.BASELINE_TAU)
++            self._level += off * a
++            self._yaw += _wrap(yaw - self._yaw) * a
++            if abs(off) < amplitude or t < self._quiet_until:
++                return 0
++            self._way = 1 if off > 0 else -1
++            self._since, self._peak, self._turned = t, 0.0, 0.0
++        if t - self._since > self.MAX_S:            # a look: level is here now
++            self._start_over(down, yaw)
++            return 0
++        out = off * self._way
++        self._peak = max(self._peak, out)
++        self._turned = max(self._turned, abs(_wrap(yaw - self._yaw)))
++        if out > self._peak * self.BACK:
++            return 0
++        way, self._way = self._way, 0
++        self._quiet_until = t + self.PAUSE_S
++        if self._turned > max(self.TURN_DEG, self._peak * self.TURN_SHARE):
++            self._start_over(down, yaw)
++            return 0
++        return way
++
++
+ def _wrap(d):
+     """Smallest signed angle equivalent to d, in degrees."""
+     while d > 180.0:
 diff --git a/refract/core/handoff.py b/refract/core/handoff.py
-index 440390e..ca800de 100644
+index 440390e..a51e346 100644
 --- a/refract/core/handoff.py
 +++ b/refract/core/handoff.py
 @@ -9,6 +9,8 @@ path. It also parks automatically when the glasses are unplugged or their
@@ -998,6 +1664,18 @@ index 440390e..ca800de 100644
          try:
              app.head.set_sbs(True)
              from refract.core import displaymode
+@@ -160,9 +165,9 @@ def _ask_quit_on_unplug(app, reason="unplugged"):
+             else "The glasses were unplugged")
+     try:
+         app._unplug_dialog = subprocess.Popen(
+-            ["zenity", "--question", "--title=Refract",
++            ["zenity", "--question", "--title=Etalon",
+              "--text=%s and the desktop has been handed back to the "
+-             "laptop.\n\nQuit Refract?" % lead,
++             "laptop.\n\nQuit Etalon?" % lead,
+              "--ok-label=Quit", "--cancel-label=Keep it running"],
+             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+             stdin=subprocess.DEVNULL, preexec_fn=_die_with_parent)
 @@ -184,9 +189,32 @@ def _dismiss_unplug_dialog(app):
              pass
  
@@ -1056,7 +1734,7 @@ index 440390e..ca800de 100644
      reason = "unplugged" if usb_gone else "display-lost"
  
 diff --git a/refract/core/head.py b/refract/core/head.py
-index 030508c..be0551b 100644
+index 030508c..b5403f4 100644
 --- a/refract/core/head.py
 +++ b/refract/core/head.py
 @@ -5,10 +5,13 @@ about -- see DEVELOPMENT_PLAN.md before changing any of them.
@@ -1069,7 +1747,7 @@ index 030508c..be0551b 100644
  import numpy as np
  
 +from refract.core.config import CONFIG_DIR
-+from refract.core.drift import YawDrift
++from refract.core.drift import LaptopPitch, YawDrift
  from refract.core.viture_sdk import FQ, Viture
  
  # The stock report's quaternion is parsed (quat_to_mat) for the wire-format
@@ -1110,11 +1788,12 @@ index 030508c..be0551b 100644
          self.quat = None                   # stock report only; not used to track
          self.samples = 0
          self.error = None
-@@ -142,6 +161,11 @@ class Head:
+@@ -142,6 +161,12 @@ class Head:
          self._hist = []                    # [(ts_s, euler)] last PREDICT_SPAN
          self._vel = (0.0, 0.0, 0.0)        # deg/s, smoothed
          self._pred = None                  # (euler, vel, monotonic arrival)
 +        self.drift = None                  # a YawDrift, or None: as reported
++        self.laptop_pitch = LaptopPitch()  # used while drift is filtered
 +        # REFRACT_IMU_LOG=FILE: every sample, for studying drift
 +        self._log = None
 +        if os.environ.get("REFRACT_IMU_LOG"):
@@ -1122,7 +1801,7 @@ index 030508c..be0551b 100644
  
      def _on_mcu(self, msgid, data, ln, ts):
          try:
-@@ -204,14 +228,22 @@ class Head:
+@@ -204,14 +229,22 @@ class Head:
      def _on(self, euler, quat, ts, n):
          if quat:
              self.quat = quat
@@ -1147,17 +1826,18 @@ index 030508c..be0551b 100644
          if self.on_sample is not None:
              try:
                  self.on_sample(euler, quat, ts, aux)
-@@ -251,6 +283,21 @@ class Head:
+@@ -251,6 +284,22 @@ class Head:
          age = min(PREDICT_MAX_AGE, max(0.0, time.monotonic() - arrived))
          return predict_euler(euler, vel, self.predict_s + age)
  
 +    def filter_drift(self, on):
-+        """Take the steady yaw drift out, or stop doing so. The view stays
++        """Keep yaw and the laptop's height from drifting, or stop doing so. The view stays
 +        where it is: the centre moves along with the yaw."""
 +        old = self.drift
 +        if on == bool(old):
 +            return
 +        if on:
++            self.laptop_pitch.restart()
 +            self.drift = YawDrift(os.path.join(CONFIG_DIR, "yaw-drift.json"))
 +            return
 +        old.save()
@@ -1169,11 +1849,12 @@ index 030508c..be0551b 100644
      def set_sbs(self, on=True):
          """Put the glasses into 3840x1080 side-by-side.
  
-@@ -268,6 +315,62 @@ class Head:
+@@ -268,6 +317,67 @@ class Head:
      def recenter(self):
          if self.euler:
              self.eref = self.euler
 +            self._goal = None
++            self.laptop_pitch.restart()
 +            if self.drift:
 +                self.drift.restart()
 +
@@ -1213,6 +1894,10 @@ index 030508c..be0551b 100644
 +                self.refused = (time.time(), step)
 +                self.aim_refused = True
 +                return False
++        if self.drift:
++            if force:
++                self.laptop_pitch.restart()
++            ref = (roll, self.laptop_pitch.sighted(ref[1]), ref[2])
 +        near = bool(current) and max(abs(_wrap180(a - b)) for a, b in
 +                           zip(ref[1:], current[1:])) < deadband_deg
 +        if self.drift and current:
@@ -1232,7 +1917,7 @@ index 030508c..be0551b 100644
  
      @property
      def centered(self):
-@@ -288,11 +391,30 @@ class Head:
+@@ -288,11 +398,35 @@ class Head:
          """
          if not self.euler or not self.eref:
              return np.eye(3, dtype="f4")
@@ -1251,6 +1936,11 @@ index 030508c..be0551b 100644
 +            return None
 +        return _wrap180(self.euler[1] - self.eref[1])
 +
++    def nod_deg(self):
++        """(degrees down, yaw) as the glasses report them, None if unknown.
++        Not from the reference gaze, whose own moves would look like nods."""
++        return (self.euler[1], self.euler[2]) if self.euler else None
++
 +    def elevation(self):
 +        """Radians above the horizon of the reference gaze."""
 +        if not self.eref:
@@ -1264,17 +1954,31 @@ index 030508c..be0551b 100644
          try:
              if self.v:
                  self.v.lib.set_imu(False)
+diff --git a/refract/core/headinput.py b/refract/core/headinput.py
+index f721263..6cb5f52 100644
+--- a/refract/core/headinput.py
++++ b/refract/core/headinput.py
+@@ -124,4 +124,6 @@ class HeadInput:
+             pitch = math.degrees(math.asin(max(-1.0, min(1.0, float(fwd[1])))))
+             if self.bob.update(now, pitch):
+                 print("  head bob -> hud", flush=True)
++                if app.scene:
++                    app.scene.on_head_bob(app)
+                 app.hud.toggle()
 diff --git a/refract/core/hypr.py b/refract/core/hypr.py
 new file mode 100644
-index 0000000..ee335d4
+index 0000000..c5b771d
 --- /dev/null
 +++ b/refract/core/hypr.py
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,218 @@
 +"""Talking to Hyprland, through hyprctl."""
 +
 +import json
 +import os
 +import subprocess
++import time
++
++from refract.core.config import runtime_dir
 +
 +
 +def active():
@@ -1360,10 +2064,83 @@ index 0000000..ee335d4
 +                   ["dispatch", "focusmonitor", name])
 +
 +
++def go_to(name, wanted, sleep=time.sleep):
++    """Keyboard and mouse to a monitor, as the keys for its workspace do it.
++    Not if they are there already, where the pointer would only jump, and not
++    under a moving mouse: then once it rests, if wanted() still. True if they
++    were moved."""
++    at, rest = ctl("cursorpos"), 0.06
++    while True:
++        sleep(rest)
++        if not wanted():
++            return False
++        now = ctl("cursorpos")
++        if now == at:
++            break
++        at, rest = now, 0.3
++    if any(m["name"] == name and m.get("focused") for m in monitors()):
++        return False
++    focus_monitor(name)
++    return True
++
++
 +def focus_pid(pid):
 +    _lua_or_legacy(
 +        'hl.dispatch(hl.dsp.focus({ window = "pid:%d" }))' % pid,
 +        ["dispatch", "focuswindow", "pid:%d" % pid])
++
++
++# Hyprland runs its config again for every new wallpaper, and then knows nothing
++# of monitors set up with hyprctl. custom.lua loads this file, so that it does:
++# see tools/hypr-setup.sh.
++RULES_PATH = os.path.join(runtime_dir(), "refract-monitors.lua")
++
++
++def keep_monitors(glasses, path=RULES_PATH):
++    """Write down where our monitors and the glasses are now."""
++    rules = []
++    for m in monitors():
++        ours = m["name"].startswith("refract-")
++        if m.get("disabled") or not (ours or m["name"] == glasses):
++            continue
++        # the glasses by rule, not by size: they may be back in 2D by then
++        mode = "%dx%d@60" % (m["width"], m["height"]) if ours else "highres"
++        rules.append("hl.monitor({ output = %s, mode = %s, position = %s, "
++                     "scale = %g })\n" % (
++                         _quote(m["name"]), _quote(mode),
++                         _quote("%dx%d" % (m["x"], m["y"])),
++                         m.get("scale") or 1.0))
++    text = "".join(sorted(rules))
++    try:
++        with open(path) as f:
++            if f.read() == text:
++                return
++    except OSError:
++        pass
++    with open(path + ".new", "w") as f:
++        f.write(text)
++    os.replace(path + ".new", path)
++
++
++def forget_monitors(path=RULES_PATH):
++    try:
++        os.remove(path)
++    except OSError:
++        pass
++
++
++def fills(pid, monitor):
++    """Does that program's window cover the monitor? None if unknown."""
++    win = next((c for c in json.loads(ctl("-j", "clients"))
++                if c.get("pid") == pid), None)
++    mon = next((m for m in monitors() if m["name"] == monitor), None)
++    if not win or not mon:
++        return None
++    scale = mon.get("scale") or 1.0
++    return (win["monitor"] == mon["id"]
++            and tuple(win["at"]) == (mon["x"], mon["y"])
++            and tuple(win["size"]) == (round(mon["width"] / scale),
++                                       round(mon["height"] / scale)))
 +
 +
 +# a named workspace: no number key leads to it
@@ -1413,7 +2190,7 @@ index 0000000..ee335d4
 +        move_cursor(x, y)
 +    return True
 diff --git a/refract/core/render.py b/refract/core/render.py
-index 31c0dd1..bdb3b0c 100644
+index 31c0dd1..5ce37c5 100644
 --- a/refract/core/render.py
 +++ b/refract/core/render.py
 @@ -6,6 +6,7 @@ process owns the glasses; switching modes is a scene swap, no device handoff,
@@ -1542,7 +2319,27 @@ index 31c0dd1..bdb3b0c 100644
          self.app.overlay_vao.render(mgl.TRIANGLE_STRIP)
          ctx.disable(mgl.BLEND)
          ctx.enable(mgl.DEPTH_TEST)
-@@ -551,6 +591,8 @@ class App:
+@@ -477,6 +517,10 @@ class Scene:
+         """A single word from refract.ctl. Return True if handled."""
+         return False
+ 
++    def on_head_bob(self, app):
++        """Three quick nods are about to toggle the HUD: undo whatever the
++        scene took the single ones for."""
++
+     def park(self, app):
+         """Release everything the desktop needs back (captures, monitors,
+         display config). Default: a full exit, which is already correct for
+@@ -521,7 +565,7 @@ class App:
+ 
+     def __init__(self, head=None, sim_rot=None, fov=46.0, ipd=0.063,
+                  monitor="DP-2", windowed=False, size_win=(1920, 540),
+-                 platform="any", recenter_after=4.0, title="Refract",
++                 platform="any", recenter_after=4.0, title="Etalon",
+                  config=None, log_axis=False, log_tap=False):
+         from refract.core import config as config_mod
+         self.config = config_mod.load() if config is None else config
+@@ -551,6 +595,8 @@ class App:
          self._unplug_dialog = None        # zenity asking "quit?", or None
          self._frame_rot = None            # per-frame pose, see head_rot()
          self._reassert_at = None          # see reassert_output_soon()
@@ -1551,7 +2348,7 @@ index 31c0dd1..bdb3b0c 100644
          self.scenes = []
          self.quit = False
          self.t0 = None
-@@ -560,6 +602,9 @@ class App:
+@@ -560,6 +606,9 @@ class App:
          # Not GLFW: Mutter moves a fullscreen window onto the laptop panel
          # whenever the monitor set changes (Desk adds two virtual monitors),
          # and only GTK can reliably put it back (see reassert_output()).
@@ -1561,7 +2358,7 @@ index 31c0dd1..bdb3b0c 100644
          if platform in ("x11", "wayland"):
              os.environ["GDK_BACKEND"] = platform
          import gi
-@@ -596,6 +641,9 @@ class App:
+@@ -596,6 +645,9 @@ class App:
  
          self.win = Gtk.Window(title=title)
          self.win.set_child(self.area)
@@ -1571,16 +2368,17 @@ index 31c0dd1..bdb3b0c 100644
          self.win.connect("close-request", self._on_close_request)
          keyc = Gtk.EventControllerKey()
          keyc.connect("key-pressed", self._gtk_key)
-@@ -656,6 +704,8 @@ class App:
+@@ -656,6 +708,9 @@ class App:
          # which imports this module
          from refract.shell.hud import Hud
          self.hud = Hud(self)
 +        from refract.shell.notices import Notices
 +        self.notices = Notices(self)
++        self.lock = None            # the laptop lock, if it runs
  
          # Temple taps and the triple nod: detectors fed from the IMU thread,
          # acted on once per frame in run(). See refract.core.headinput.
-@@ -866,6 +916,15 @@ class App:
+@@ -866,6 +921,15 @@ class App:
          self._pump()
          if self.win.is_active():
              return True
@@ -1596,7 +2394,7 @@ index 31c0dd1..bdb3b0c 100644
          for retry in (True, False):
              try:
                  inp = self._ensure_input()
-@@ -919,9 +978,54 @@ class App:
+@@ -919,9 +983,63 @@ class App:
          if not self.windowed:
              self._reassert_at = time.time() + self.REASSERT_AFTER
  
@@ -1609,6 +2407,15 @@ index 31c0dd1..bdb3b0c 100644
 +        mon = surface and self.display.get_monitor_at_surface(surface)
 +        if mon is None:
 +            return False
++        # GTK can lose count of the monitors when they are set up anew, and
++        # name the wrong one; taking the window down for that is the harm
++        if hypr.active():
++            try:
++                good = hypr.fills(os.getpid(), self.monitor)
++            except (RuntimeError, ValueError):
++                good = None
++            if good is not None:
++                return not (good and self.area.get_scale_factor() == 1)
 +        geo = mon.get_geometry()
 +        return (mon.get_connector() != self.monitor
 +                or (self.area.get_width(), self.area.get_height())
@@ -1651,7 +2458,7 @@ index 31c0dd1..bdb3b0c 100644
          try:
              inp = self._ensure_input() if self._input else None
              if inp and inp.ready() and len(inp.specs) > 1:
-@@ -930,6 +1034,17 @@ class App:
+@@ -930,6 +1048,17 @@ class App:
          except Exception:                                 # noqa: BLE001
              pass
  
@@ -1669,7 +2476,7 @@ index 31c0dd1..bdb3b0c 100644
      def _ensure_input(self):
          """A capture session used only for pointer input: the glasses output
          first (to click ourselves into focus), the laptop panel second (to
-@@ -984,9 +1099,25 @@ class App:
+@@ -984,9 +1113,25 @@ class App:
              return False
          if cmd == "recenter":
              self.recenter()
@@ -1695,7 +2502,7 @@ index 31c0dd1..bdb3b0c 100644
          elif cmd == "hud":
              self.hud.toggle()
          elif cmd == "quit":
-@@ -1021,6 +1152,26 @@ class App:
+@@ -1021,6 +1166,26 @@ class App:
              return self.head.matrix()
          return np.eye(3, dtype="f4")
  
@@ -1722,7 +2529,7 @@ index 31c0dd1..bdb3b0c 100644
      def mvp(self, eye, world=None, model=None, rot=None):
          """proj @ view(eye) @ world @ model.
  
-@@ -1122,7 +1273,8 @@ class App:
+@@ -1122,7 +1287,8 @@ class App:
                                       self.eye_h)
                  if self.scene:
                      self.scene.render_eye(self, eye)
@@ -1732,7 +2539,7 @@ index 31c0dd1..bdb3b0c 100644
                  self.hud.render_eye(self, eye)
          finally:
              self._frame_rot = None
-@@ -1206,7 +1358,10 @@ class App:
+@@ -1206,7 +1372,10 @@ class App:
                      ok = self.reassert_output()
                      print("  window re-placed on %s%s" % (
                          self.monitor, "" if ok else " -- FAILED"), flush=True)
@@ -1743,7 +2550,7 @@ index 31c0dd1..bdb3b0c 100644
                  if self.scene and not self.parked:
                      self.scene.update(self, dt)
  
-@@ -1227,6 +1382,7 @@ class App:
+@@ -1227,6 +1396,7 @@ class App:
              if self.frames:
                  print("\n  rendered     : %d frames in %.1fs = %.1f fps"
                        % (self.frames, el, self.frames / el))
@@ -1922,10 +2729,10 @@ index e73f045..c72f716 100755
      if override == "portal":
 diff --git a/refract/core/vdisplay_hypr.py b/refract/core/vdisplay_hypr.py
 new file mode 100644
-index 0000000..7a6c581
+index 0000000..25b2868
 --- /dev/null
 +++ b/refract/core/vdisplay_hypr.py
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,148 @@
 +"""Virtual monitors and capture on Hyprland.
 +
 +A virtual monitor is a named headless output made with hyprctl; its pixels,
@@ -1948,9 +2755,9 @@ index 0000000..7a6c581
 +from refract.core.vdisplay_portal import _Session
 +
 +PICK_PATH = os.path.join(runtime_dir(), "refract.pick")
-+# left to right, the order they are created and therefore placed in
-+NAMES = ("refract-left", "refract-right",
-+         "refract-lower-left", "refract-lower-right")
++# left to right, the order they are created and therefore placed in. A spec may
++# name its own monitor instead: ("virtual", (w, h), name)
++NAMES = ("refract-left", "refract-right")
 +
 +
 +class HyprlandScreenCapture(_CaptureBackend):
@@ -1958,7 +2765,9 @@ index 0000000..7a6c581
 +    CONSENT_WAIT = 60.0
 +
 +    def __init__(self, specs, capture=True, cursor=True):
-+        super().__init__(specs, capture=capture, cursor=cursor)
++        super().__init__([spec[:2] for spec in specs], capture=capture,
++                         cursor=cursor)
++        self._names = [spec[2] if len(spec) > 2 else None for spec in specs]
 +        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 +        self._sessions = []
 +        self._outputs = [None] * len(self.specs)    # monitor per spec
@@ -1971,8 +2780,10 @@ index 0000000..7a6c581
 +        try:
 +            for idx, (kind, arg) in enumerate(self.specs):
 +                if kind == "virtual":
-+                    name = NAMES[virtuals]
-+                    virtuals += 1
++                    name = self._names[idx]
++                    if not name:
++                        name = NAMES[virtuals]
++                        virtuals += 1
 +                    self._create(name, arg)
 +                else:
 +                    name = arg
@@ -1992,19 +2803,51 @@ index 0000000..7a6c581
 +        self._created.append(name)
 +        hypr.set_monitor(name, "%dx%d@60" % tuple(size))
 +
-+    def _share(self, idx, name):
++    def hold_sizes(self):
++        """A reload of Hyprland's config, which each new wallpaper brings,
++        gives the virtual monitors its default size: put ours back. The names
++        of those that had changed."""
++        wanted = {name: tuple(arg) for (kind, arg), name
++                  in zip(self.specs, self._outputs)
++                  if kind == "virtual" and name}
++        changed = []
++        for m in hypr.monitors():
++            size = wanted.get(m["name"])
++            if size and (m["width"], m["height"]) != size:
++                hypr.set_monitor(m["name"], "%dx%d@60" % size, m["x"], m["y"])
++                changed.append(m["name"])
++        return changed
++
++    def reopen(self, names):
++        """New streams for these monitors: one that changed size goes silent."""
++        from refract.core import fastblit
++        for idx, name in enumerate(self._outputs):
++            if name not in names or not self.capture:
++                continue
++            self.sinks[idx] = None
++            self._sessions[idx].stop()
++            fastblit.forget_sinks()
++            self._share(idx, name, again=True)
++
++    def _share(self, idx, name, again=False):
 +        with open(PICK_PATH, "w") as f:
 +            f.write(name)
 +        try:
 +            sess = _Session(self.bus, ("monitor", name), "hypr:" + name,
 +                            True, self.cursor)
-+            self._sessions.append(sess)
++            if again:
++                self._sessions[idx] = sess
++            else:
++                self._sessions.append(sess)
 +            sess.open(wait=self.CONSENT_WAIT)
 +            sess.build_pipeline("video/x-raw,format=RGBA")
 +        finally:
 +            if os.path.exists(PICK_PATH):     # the picker never read it
 +                os.unlink(PICK_PATH)
-+        self.pipelines.append(sess.pipeline)
++        if again:
++            self.pipelines[idx] = sess.pipeline
++        else:
++            self.pipelines.append(sess.pipeline)
 +        self.sinks[idx] = sess.sink
 +
 +    def ready(self):
@@ -2039,30 +2882,79 @@ index 0000000..7a6c581
 +        self._created = []
 +        self.started = False
 diff --git a/refract/ctl.py b/refract/ctl.py
-index 29130f0..3fbdd7b 100644
+index 29130f0..c4d3e29 100644
 --- a/refract/ctl.py
 +++ b/refract/ctl.py
-@@ -3,7 +3,7 @@
-     python -m refract.ctl park          # hand the desktop back
-     python -m refract.ctl resume
-     python -m refract.ctl handoff       # toggle -- bind this to a hotkey
+@@ -1,20 +1,20 @@
+-"""Drive a running Refract from outside it.
++"""Drive a running Etalon from outside it.
+ 
+-    python -m refract.ctl park          # hand the desktop back
+-    python -m refract.ctl resume
+-    python -m refract.ctl handoff       # toggle -- bind this to a hotkey
 -    python -m refract.ctl recenter | hud | quit | left | centre | right
-+    python -m refract.ctl recenter | hud | diag | quit | left | centre | right
++    etalon-ctl park          # hand the desktop back
++    etalon-ctl resume
++    etalon-ctl handoff       # toggle -- bind this to a hotkey
++    etalon-ctl recenter | hud | cinema | diag | quit | left | centre | right
  
  Exists because the keyboard is not reliably ours: our window is fullscreen on
  the glasses output, the wearer is typing into something on the laptop, and
-@@ -22,7 +22,7 @@ import sys
+ GNOME swallows modifier combos before they reach us. A command sent to the
+-control socket always arrives, whatever has focus, and Refract answers it --
++control socket always arrives, whatever has focus, and Etalon answers it --
+ so this prints whether the command was understood, and exits non-zero if
+-it was not or Refract is not running.
++it was not or Etalon is not running.
+ 
+ Bind the handoff to a system shortcut so it works from anywhere:
+   Settings -> Keyboard -> Custom Shortcuts, command:
+-    /home/kendel/Vibe/Refract/.venv/bin/python -m refract.ctl handoff
++    etalon-ctl handoff
+ """
+ 
+ import socket
+@@ -22,7 +22,8 @@ import sys
  
  from refract.core.control import SOCK_PATH
  
 -COMMANDS = ["park", "resume", "handoff", "recenter", "hud", "save",
-+COMMANDS = ["park", "resume", "handoff", "recenter", "hud", "diag", "save",
++COMMANDS = ["park", "resume", "handoff", "recenter", "hud", "diag",
++            "save", "cinema",
              "quit", "follow", "curve", "nearer", "farther", "smaller", "bigger",
              "fill", "left", "centre", "right"]
  
+@@ -49,7 +50,7 @@ def send(cmd, timeout=2.0, path=None):
+         try:
+             s.sendto(cmd.encode(), path or SOCK_PATH)
+         except (FileNotFoundError, ConnectionRefusedError):
+-            print("Refract does not appear to be running.")
++            print("Etalon does not appear to be running.")
+             return 1
+         try:
+             reply = s.recv(256).decode(errors="replace")
+diff --git a/refract/desk/cinema.py b/refract/desk/cinema.py
+new file mode 100644
+index 0000000..f264253
+--- /dev/null
++++ b/refract/desk/cinema.py
+@@ -0,0 +1,13 @@
++"""Cinema: one screen, flat, filling the view and fixed to it. The head is not
++followed, so the picture stays put however the wearer sits.
++
++Plain arithmetic, so it can be tested without glasses."""
++
++import math
++
++
++def width(aspect, fov, view_aspect, distance, share):
++    """Metres wide for a screen of that aspect to fill `share` of a view `fov`
++    degrees high, at that distance. All of it is in view."""
++    high = 2.0 * distance * math.tan(math.radians(fov) * 0.5)
++    return min(high * view_aspect, high * aspect) * share
 diff --git a/refract/desk/gaze.py b/refract/desk/gaze.py
 new file mode 100644
-index 0000000..7e98da7
+index 0000000..4066daa
 --- /dev/null
 +++ b/refract/desk/gaze.py
 @@ -0,0 +1,75 @@
@@ -2079,7 +2971,7 @@ index 0000000..7e98da7
 +HOLD_S = 0.12               # looked at this long before it counts
 +GLIDE_S = 0.12              # time constant of the fading
 +STICK_DEG = 3.0             # the current one keeps this much advantage
-+KEYBOARD_S = 0.4            # and this long before the keyboard follows
++KEYBOARD_S = 0.4            # and this long before keyboard and mouse follow
 +
 +
 +def nearest(angles, view, current=None):
@@ -2121,10 +3013,10 @@ index 0000000..7e98da7
 +    def level(self, name):
 +        return self._level.get(name, 0.0)
 +
-+    def keyboard(self):
-+        """The screen the keyboard should now go to, once; else None."""
++    def keyboard(self, after=KEYBOARD_S):
++        """The screen keyboard and mouse should now go to, once; else None."""
 +        if self.on is None or self.on == self._told \
-+                or self._settled < KEYBOARD_S:
++                or self._settled < after:
 +            return None
 +        first, self._told = self._told is None, self.on
 +        return None if first else self.on       # not merely for starting up
@@ -2142,62 +3034,69 @@ index 0000000..7e98da7
 +    m[0, 3], m[2, 3] = math.sin(yaw) * metres, -math.cos(yaw) * metres
 +    return m
 diff --git a/refract/desk/layout.py b/refract/desk/layout.py
-index c7e4f6c..bebcda5 100644
+index c7e4f6c..bab3fa7 100644
 --- a/refract/desk/layout.py
 +++ b/refract/desk/layout.py
-@@ -16,7 +16,7 @@ something to do behind their back.
+@@ -16,7 +16,8 @@ something to do behind their back.
  """
  
  
 -def plan_positions(layout, order, park=()):
-+def plan_positions(layout, order, park=(), below=None):
++def plan_positions(layout, order, park=(), below=None,
++                   above=None):
      """Lay the desk monitors in a row and push `park` onto a SECOND row.
  
      layout: [(connector, x, y, w, h)] as from displaymode.logical_layout()
-@@ -32,13 +32,18 @@ def plan_positions(layout, order, park=()):
+@@ -32,13 +33,19 @@ def plan_positions(layout, order, park=()):
      between the desk monitors never crosses it, and only a deliberate
      downward drag can reach it.
  
-+    below: {connector: the one in `order` it hangs under}.
++    below, above: {connector: the one in `order` it hangs under or sits on}.
 +
      Returns {connector: (x, y)}. Monitors absent from `layout` are ignored.
      """
      size = {conn: (w, h) for conn, _x, _y, w, h in layout}
      known = [c for c in order if c in size]
      parked = [c for c in park if c in size]
-+    below = {c: upper for c, upper in (below or {}).items()
-+             if c in size and upper in known}
++    below, above = ({c: side for c, side in (row or {}).items()
++                     if c in size and side in known}
++                    for row in (below, above))
      rest = [conn for conn, _x, _y, _w, _h in layout
 -            if conn not in known and conn not in parked]
 +            if conn not in known and conn not in parked
-+            and conn not in below]
++            and conn not in below and conn not in above]
  
      positions = {}
      cursor = 0
-@@ -54,7 +59,9 @@ def plan_positions(layout, order, park=()):
+@@ -54,7 +61,11 @@ def plan_positions(layout, order, park=()):
  
      # second row, starting under the RIGHTMOST desk monitor: the pointer can
      # only fall onto it by dragging down off the least-used screen
 -    row_h = max(size[c][1] for c in positions)
-+    for conn, upper in below.items():
-+        positions[conn] = (positions[upper][0], size[upper][1])
++    for conn, side in below.items():
++        positions[conn] = (positions[side][0], size[side][1])
++    for conn, side in above.items():
++        positions[conn] = (positions[side][0], -size[conn][1])
 +    row_h = max(positions[c][1] + size[c][1] for c in positions)
      x = last_x
      for conn in parked:
          positions[conn] = (x, row_h)
 diff --git a/refract/desk/lower.py b/refract/desk/lower.py
 new file mode 100644
-index 0000000..21e66f5
+index 0000000..4434544
 --- /dev/null
 +++ b/refract/desk/lower.py
-@@ -0,0 +1,95 @@
-+"""The lower row: shorter monitors under Desk's side screens, a little
-+nearer and leaning back, for messages and system monitors.
+@@ -0,0 +1,133 @@
++"""The small rows: shorter monitors under and over Desk's side screens, a
++little nearer, for messages and system monitors. The lower ones lean back, the
++upper ones tip towards the wearer.
 +
 +Desk's usual mode ignores the head's pitch, which keeps text steady, so the
-+lower row is reached with a switch instead: look down past a small angle and
-+the view glides to it, look up and it glides back. All of it is plain
-+arithmetic, so it can be tested without glasses."""
++small rows are reached with a switch instead. Nod down and the view glides one
++row down and stays there with the head level, nod up and it glides one up. Or,
++as a setting, look down past a small angle to hold the lower row and up to hold
++the upper one. All of it is plain arithmetic, so it can be tested without
++glasses."""
 +
 +import math
 +
@@ -2209,38 +3108,43 @@ index 0000000..21e66f5
 +# of a side screen's height, by the name in the settings
 +SHARES = {"half": 1 / 2, "two thirds": 2 / 3}
 +GAP_DEG = 1.5               # between the rows
-+MARGIN_DEG = 1.0            # below the lower row when looking at it
++MARGIN_DEG = 1.0            # beyond a small row when looking at it
 +HOLD_S = 0.12               # past the angle this long, so a nod is not enough
 +GLIDE_S = 0.16              # time constant; settled after about three
++MENU_S = 3.5                # three nods within this are for the menu instead
 +BACK = 0.5                  # share of the angle at which it glides back
++# ...from the upper row. Facing a side screen the head rests above the laptop,
++# not on it: 4 degrees, and under 9 for nine tenths of the time (567 sightings,
++# one wearer), so half the angle would leave the view up there.
++BACK_UP = 0.72
 +
 +
 +def size_px(res, share):
-+    """The lower monitors' resolution: full width, part of the height, even."""
++    """A small monitor's resolution: full width, part of the height, even."""
 +    return int(res[0]), int(round(res[1] * share)) // 2 * 2
 +
 +
 +def geometry(width, distance, aspect, nearer, share):
-+    """(width, distance, degrees below) of the lower row, for side screens of
-+    that width in metres. As wide to the eye as those, so a letter is the same
++    """(width, distance, degrees below or above) of a small row, for side
++    screens of that width in metres. As wide to the eye as those, so a letter is the same
 +    size on both."""
 +    near = distance * (1.0 - nearer)
 +    wide = width * near / distance
-+    upper = math.atan2(width / aspect * 0.5, distance)
-+    lower = math.atan2(width / aspect * share * 0.5, distance)
-+    return wide, near, math.degrees(upper + lower) + GAP_DEG
++    side = math.atan2(width / aspect * 0.5, distance)
++    small = math.atan2(width / aspect * share * 0.5, distance)
++    return wide, near, math.degrees(side + small) + GAP_DEG
 +
 +
-+def view_down(width, distance, aspect, fov, below, share):
-+    """Degrees to lower the view so that the whole lower row shows, and as
-+    much of the upper one as still fits."""
++def view_shift(width, distance, aspect, fov, off, share):
++    """Degrees to move the view so that the whole small row, `off` degrees away,
++    shows, and as much of the side screens as still fits."""
 +    half = math.degrees(math.atan2(width / aspect * share * 0.5, distance))
-+    return min(below, max(0.0, below + half + MARGIN_DEG - fov * 0.5))
++    return min(off, max(0.0, off + half + MARGIN_DEG - fov * 0.5))
 +
 +
 +def lean(yaw, distance, degrees):
 +    """Model matrix tipping a screen_mesh() back about its own middle: its
-+    top edge moves away from the wearer."""
++    top edge moves away from the wearer, or nearer if `degrees` is negative."""
 +    middle = np.eye(4, dtype="f4")
 +    middle[:3, 3] = (math.sin(yaw) * distance, 0.0, -math.cos(yaw) * distance)
 +    home = np.eye(4, dtype="f4")
@@ -2250,47 +3154,77 @@ index 0000000..21e66f5
 +
 +
 +def place(yaw, distance, elevation, degrees, back=0.0):
-+    """Model matrix of a lower screen; elevation in radians, `back` in metres
++    """Model matrix of a small screen; elevation in radians, `back` in metres
 +    further away."""
 +    return (raise_screen(yaw, elevation) @ step_back(yaw, back)
 +            @ lean(yaw, distance, degrees))
 +
 +
-+class LookDown:
-+    """Which row is wanted, from how far the head points below the laptop's
-+    middle. `at` runs from 0 (upper row) to 1 (lower), eased."""
++class Look:
++    """Which row is wanted, from nods, or from how far the head points below
++    or above the laptop's middle. `row` is 0 for the side screens, 1 for the lower row and
++    -1 for the upper; `at` follows it, eased."""
 +
 +    def __init__(self):
 +        self.reset()
 +
 +    def reset(self):
-+        self.low = False
++        self.row = 0
 +        self.at = 0.0
 +        self._since = 0.0
++        self._nods = []             # (time, the row before it), the last few
 +
-+    def update(self, down, threshold, dt, facing_side=True):
-+        """down: degrees, or None without head tracking. facing_side: there is
-+        a lower screen in front. In front of the real laptop there is none, and
-+        looking down there is looking at the keyboard."""
-+        wanted = self.low
-+        if down is not None:
-+            if self.low:
-+                wanted = down > threshold * BACK
-+            else:
-+                wanted = facing_side and down > threshold
-+        self._since = self._since + dt if wanted != self.low else 0.0
++    def nod(self, way, there, now):
++        """One row down (+1) or up (-1), if `there` has it."""
++        self._nods = [n for n in self._nods if now - n[0] <= MENU_S]
++        self._nods.append((now, self.row))
++        if self.row + way == 0 or self.row + way in there:
++            self.row += way
++        return self.row
++
++    def undo_nods(self, now):
++        """The latest nods were for the menu: back to the row before them."""
++        rows = [row for t, row in self._nods if now - t <= MENU_S]
++        if rows:
++            self.row = rows[0]
++        self._nods = []
++
++    def _wanted(self, down, below, above, facing_side):
++        if self.row > 0 and below and down > below * BACK:
++            return 1
++        if self.row < 0 and above and -down > above * BACK_UP:
++            return -1
++        if facing_side and below and down > below:
++            return 1
++        if facing_side and above and -down > above:
++            return -1
++        return 0
++
++    def update(self, down, below, above, dt, facing_side=True):
++        """down: degrees, or None without head tracking. below, above: the
++        angles that switch to those rows, None for a row that is not there.
++        facing_side: there are small screens in front. In front of the real
++        laptop there are none, and looking down there is looking at the
++        keyboard."""
++        wanted = self.row if down is None else self._wanted(
++            down, below, above, facing_side)
++        self._since = self._since + dt if wanted != self.row else 0.0
 +        if self._since >= HOLD_S:
-+            self.low, self._since = wanted, 0.0
-+        goal = 1.0 if self.low else 0.0
-+        self.at += (goal - self.at) * (1.0 - math.exp(-max(0.0, dt) / GLIDE_S))
-+        if abs(goal - self.at) < 0.002:
-+            self.at = goal
++            self.row, self._since = wanted, 0.0
++        return self.glide(dt)
++
++    def glide(self, dt):
++        """Ease `at` towards the row."""
++        self.at += (self.row - self.at) * (1.0 - math.exp(-max(0.0, dt)
++                                                          / GLIDE_S))
++        if abs(self.row - self.at) < 0.002:
++            self.at = float(self.row)
 +        return self.at
 diff --git a/refract/desk/scene.py b/refract/desk/scene.py
-index f828235..09c957d 100644
+index f828235..16d7d1c 100644
 --- a/refract/desk/scene.py
 +++ b/refract/desk/scene.py
-@@ -14,19 +14,25 @@ because rearranging the desktop kills a mirror stream (see enter()).
+@@ -14,19 +14,26 @@ because rearranging the desktop kills a mirror stream (see enter()).
  """
  
  import math
@@ -2307,6 +3241,7 @@ index f828235..09c957d 100644
  from refract.core import fastblit
  from refract.core import settings as S
  from refract.core.backlight import Backlight
++from refract.core.gesture import Nod
 +from refract.core.head import rot_x as head_rot_x
  from refract.core.head import rot_y as head_rot_y
 -from refract.core.render import Scene, WorldScreen, rot_y
@@ -2314,11 +3249,11 @@ index f828235..09c957d 100644
  from refract.core.vdisplay import VIRTUAL_PRODUCT, ScreenCapture
  from refract.core.vehicle import LaptopIMU
 -from refract.desk import layout
-+from refract.desk import gaze, layout, lower
++from refract.desk import cinema, gaze, layout, lower
  
  DEFAULTS = {
      "distance": 1.2,          # metres from the eye
-@@ -61,6 +67,24 @@ DEFAULTS = {
+@@ -61,6 +68,38 @@ DEFAULTS = {
      # sensor as the reference. Off by default -- outside a vehicle it would
      # cancel real head movement.
      "vehicle_mode": False,
@@ -2328,6 +3263,10 @@ index f828235..09c957d 100644
 +    # Degrees the side screens sit above the reference gaze when yaw-only is
 +    # off: the laptop is low, and monitors beside it want to be higher.
 +    "side_height": 10.0,
++    # What moves the view to the small rows: "nod" (and it stays there) or
++    # "look" (while the head points there)
++    "row_switch": "nod",
++    "nod_size": Nod.AMPLITUDE,          # degrees
 +    # A second, shorter monitor under each side screen (refract.desk.lower)
 +    "lower": False,
 +    "lower_height": "two thirds",       # of a side screen: lower.SHARES
@@ -2338,12 +3277,22 @@ index f828235..09c957d 100644
 +    "draw_in": False,
 +    "others_fade": 0.6,       # their brightness
 +    "others_back": 0.12,      # share of the distance they step back
-+    "gaze_keyboard": False,   # and the keyboard goes to it
++    "gaze_keyboard": False,   # and keyboard and mouse go to it
++    "gaze_after": gaze.KEYBOARD_S,      # once looked at this long, seconds
 +    "lower_command": "",      # run when it appears: to fill it with programs
++    # ...and one over each, tipped towards the wearer
++    "upper": False,
++    "upper_height": "two thirds",
++    "upper_nearer": 0.15,
++    "upper_tilt": 12.0,       # degrees its top edge tips nearer
++    "look_up": 14.0,          # why more than look_down: see lower.BACK_UP
++    # Cinema: one screen, fixed to the view (refract.desk.cinema)
++    "cinema_size": 0.95,      # share of the view
++    "cinema_distance": 3.0,   # metres: where the eyes meet, not the size
  }
  
  # Layout presets: how far the head must turn to reach a side screen. In fill
-@@ -71,11 +95,34 @@ PRESETS = {
+@@ -71,11 +110,34 @@ PRESETS = {
      "wide": dict(fill=True, angle=0.0, spacing=2.0),
      "tight": dict(fill=True, angle=40.0, spacing=2.0),
      "compact": dict(fill=False, angle=0.0, spacing=2.0, width_deg=50.0),
@@ -2378,17 +3327,25 @@ index f828235..09c957d 100644
  
  # UNVERIFIED sign: not yet checked in a moving vehicle. If "Cancel vehicle
  # motion" makes the panning worse instead of steadier, flip it to -1.0.
-@@ -135,6 +182,9 @@ CONTENT_HZ_FOCUS = 0.0      # 0 = every frame
+@@ -135,10 +197,16 @@ CONTENT_HZ_FOCUS = 0.0      # 0 = every frame
  CONTENT_HZ_IDLE = 0.0       # with the C fast path
  CONTENT_HZ_IDLE_SLOW = 15.0  # the Python path
  
++# the small rows: what lower.Look calls them, and their settings
++ROWS = ((1, "lower"), (-1, "upper"))
++
 +# seconds between looks at the monitor positions, see _hold_arrangement()
 +ARRANGE_CHECK = 3.0
 +
  
  class DeskScene(Scene):
      name = "desk"
-@@ -154,10 +204,20 @@ class DeskScene(Scene):
+-    title = "Refract Desk"
++    title = "Etalon Desk"
+ 
+     def __init__(self):
+         self.app = None                   # set in enter(); guard before that
+@@ -154,10 +222,25 @@ class DeskScene(Scene):
          self.failed = None
          self._dirty = True
          self._saved_positions = None      # restored when Desk exits
@@ -2400,16 +3357,21 @@ index f828235..09c957d 100644
 +        self.panel_deg = None             # laptop's width, seen by camera
 +        self.elevation = 0.0              # radians, side screens, see render
 +        self.panel_elevation = 0.0        # ...and the laptop itself
-+        self.lower = []                   # [(screen, side screen's index)]
-+        self.look = lower.LookDown()
++        self.small = []         # [(screen, side screen's index, row)]
++        self.look = lower.Look()
++        self.nods = Nod()
++        self._reopen = []           # monitors whose streams have gone silent
 +        self.gaze = gaze.Gaze()
-+        self._lower_deg = self._view_deg = 0.0      # see _rebuild()
-+        self.lower_frames = [0, 0]
++        self.cinema = None          # the screen it shows, as (column, row)
++        # by row: how far off it is and how far the view moves, see _rebuild()
++        self._row_deg = {}
++        self._view_deg = {}
++        self.small_frames = {}
 +        self._restart = False
          self.carousel_target = 0.0
          # frames put on each screen (a static monitor stops sending buffers
          # once painted, so "has it ever had content?" is the health check)
-@@ -193,14 +253,20 @@ class DeskScene(Scene):
+@@ -193,14 +276,20 @@ class DeskScene(Scene):
  
      def apply_preset(self, app, name):
          """Set the layout rows a preset stands for. "custom" changes nothing."""
@@ -2434,7 +3396,7 @@ index f828235..09c957d 100644
              if "width_deg" in spec:
                  cfg["size"] = round(2.0 * self._cfg("distance") * math.tan(
                      math.radians(spec["width_deg"]) * 0.5), 2)
-@@ -210,13 +276,27 @@ class DeskScene(Scene):
+@@ -210,13 +299,30 @@ class DeskScene(Scene):
          self._dirty = True
          self._say("layout: %s" % dict(PRESET_OPTIONS)[name], secs=2.0)
  
@@ -2460,10 +3422,13 @@ index f828235..09c957d 100644
 +                if cfg.get("preset") in PRESETS:
 +                    cfg["base_preset"] = cfg["preset"]
 +                cfg["preset"] = "custom"
++
++        def resize(app, _value):
++            self._dirty = True
  
          def set_follow(app, value):
              if not value:
-@@ -238,7 +318,8 @@ class DeskScene(Scene):
+@@ -238,7 +344,8 @@ class DeskScene(Scene):
              self._say(msg, secs=3.0)
  
          def reset(app):
@@ -2473,24 +3438,52 @@ index f828235..09c957d 100644
              app.config_dirty = True
              self.follow_yaw = 0.0
              self.vehicle.calibrating = False
-@@ -273,6 +354,27 @@ class DeskScene(Scene):
+@@ -268,11 +375,74 @@ class DeskScene(Scene):
+                 "Cancel vehicle motion", S.INFO,
+                 text="unavailable (no built-in motion sensor found)")
+ 
++        nods = self._cfg("row_switch") == "nod"
+         return [
+             S.Setting("Layout preset", S.ENUM, key="preset", section="desk",
                        default=self._detect_preset(), options=PRESET_OPTIONS,
                        on_change=lambda app, value: self.apply_preset(
                            app, value)),
 +            S.Setting("Save to '%s'" % dict(PRESET_OPTIONS)[target_preset(
 +                          self.app.config.get("desk", {}) if self.app else {})],
 +                      S.ACTION, run=self.save_preset),
++            S.Setting("Leave cinema mode" if self.cinema
++                      else "Cinema mode: this screen", S.ACTION,
++                      run=self.toggle_cinema, available=self.started),
++        ] + ([
++            S.Setting("Cinema size", S.FLOAT, key="cinema_size",
++                      section="desk", default=DEFAULTS["cinema_size"],
++                      lo=0.5, hi=1.0, step=0.05, on_change=resize),
++            S.Setting("Cinema distance", S.FLOAT, key="cinema_distance",
++                      section="desk", default=DEFAULTS["cinema_distance"],
++                      lo=1.0, hi=10.0, step=0.5, unit=" m",
++                      on_change=resize),
++        ] if self.cinema else []) + [
 +            S.Setting("Lower screens", S.BOOL, key="lower", section="desk",
 +                      default=DEFAULTS["lower"], available=hypr.active(),
-+                      on_change=self._set_lower),
++                      on_change=self._set_rows),
 +        ] + ([
++            S.Setting("Change rows by", S.ENUM, key="row_switch",
++                      section="desk", default=DEFAULTS["row_switch"],
++                      options=(("nod", "nodding"), ("look", "looking")),
++                      on_change=lambda app, value: self.look.reset()),
++        ] if self._rows() else []) + ([
++            S.Setting("Nod size", S.FLOAT, key="nod_size", section="desk",
++                      default=DEFAULTS["nod_size"], lo=3.0, hi=15.0,
++                      step=1.0, unit=" deg"),
++        ] if self._rows() and nods else []) + ([
 +            S.Setting("Lower screens height", S.ENUM, key="lower_height",
 +                      section="desk", default=DEFAULTS["lower_height"],
 +                      options=tuple((name, name) for name in lower.SHARES),
-+                      on_change=self._set_lower),
++                      on_change=self._set_rows),
 +            S.Setting("Look down to switch", S.FLOAT, key="look_down",
 +                      section="desk", default=DEFAULTS["look_down"],
-+                      lo=4.0, hi=25.0, step=1.0, unit=" deg"),
++                      lo=4.0, hi=25.0, step=1.0, unit=" deg",
++                      available=not nods),
 +            S.Setting("Lower screens lean", S.FLOAT, key="lower_lean",
 +                      section="desk", default=DEFAULTS["lower_lean"],
 +                      lo=-10.0, hi=45.0, step=2.0, unit=" deg"),
@@ -2498,10 +3491,29 @@ index f828235..09c957d 100644
 +                      section="desk", default=DEFAULTS["lower_nearer"],
 +                      lo=0.0, hi=0.4, step=0.05, on_change=rebuild),
 +        ] if self._cfg("lower") and hypr.active() else []) + [
++            S.Setting("Upper screens", S.BOOL, key="upper", section="desk",
++                      default=DEFAULTS["upper"], available=hypr.active(),
++                      on_change=self._set_rows),
++        ] + ([
++            S.Setting("Upper screens height", S.ENUM, key="upper_height",
++                      section="desk", default=DEFAULTS["upper_height"],
++                      options=tuple((name, name) for name in lower.SHARES),
++                      on_change=self._set_rows),
++            S.Setting("Look up to switch", S.FLOAT, key="look_up",
++                      section="desk", default=DEFAULTS["look_up"],
++                      lo=4.0, hi=30.0, step=1.0, unit=" deg",
++                      available=not nods),
++            S.Setting("Upper screens tilt", S.FLOAT, key="upper_tilt",
++                      section="desk", default=DEFAULTS["upper_tilt"],
++                      lo=-10.0, hi=45.0, step=2.0, unit=" deg"),
++            S.Setting("Upper screens nearer", S.FLOAT, key="upper_nearer",
++                      section="desk", default=DEFAULTS["upper_nearer"],
++                      lo=0.0, hi=0.4, step=0.05, on_change=rebuild),
++        ] if self._cfg("upper") and hypr.active() else []) + [
              S.Setting("Distance", S.FLOAT, key="distance", section="desk",
                        default=DEFAULTS["distance"], lo=0.4, hi=6.0, step=0.1,
                        unit=" m", on_change=rebuild),
-@@ -290,6 +392,9 @@ class DeskScene(Scene):
+@@ -290,6 +460,9 @@ class DeskScene(Scene):
              S.Setting("Screen angle (0=auto)", S.FLOAT, key="angle",
                        section="desk", default=DEFAULTS["angle"], lo=0.0,
                        hi=110.0, step=5.0, unit=" deg", on_change=rebuild),
@@ -2511,7 +3523,7 @@ index f828235..09c957d 100644
              S.Setting("Yaw only (steady)", S.BOOL, key="yaw_only",
                        section="desk", default=DEFAULTS["yaw_only"]),
              vehicle_row,
-@@ -303,12 +408,50 @@ class DeskScene(Scene):
+@@ -303,12 +476,58 @@ class DeskScene(Scene):
                        on_change=lambda app, value: (
                            self.backlight.blank() if value
                            else self.backlight.restore())),
@@ -2531,9 +3543,15 @@ index f828235..09c957d 100644
 +                      section="desk", default=DEFAULTS["others_back"],
 +                      lo=0.0, hi=0.4, step=0.04),
 +        ] if self._cfg("draw_in") else []) + [
-+            S.Setting("Keyboard follows my gaze", S.BOOL, key="gaze_keyboard",
-+                      section="desk", default=DEFAULTS["gaze_keyboard"],
++            S.Setting("Keyboard + mouse follow gaze", S.BOOL,
++                      key="gaze_keyboard", section="desk",
++                      default=DEFAULTS["gaze_keyboard"],
 +                      available=hypr.active()),
++        ] + ([
++            S.Setting("Follow gaze after", S.FLOAT, key="gaze_after",
++                      section="desk", default=DEFAULTS["gaze_after"],
++                      lo=0.2, hi=3.0, step=0.2, unit=" s"),
++        ] if self._cfg("gaze_keyboard") and hypr.active() else []) + [
              S.Setting("Reset layout", S.ACTION, run=reset),
          ]
  
@@ -2543,74 +3561,107 @@ index f828235..09c957d 100644
 +            return
 +        if not self._cfg("passthrough"):
 +            self._start_mirror()
-+        elif self.mcap:
++        elif self.mcap and self.cinema != (self.mirror_index, 0):
 +            self.mcap.stop()
 +            self.mcap = None
 +
-+    def _share(self):
-+        return lower.SHARES.get(self._cfg("lower_height"), 2 / 3)
++    def _share(self, name):
++        return lower.SHARES.get(self._cfg(name + "_height"), 2 / 3)
 +
-+    def _set_lower(self, app, _value):
++    def _rows(self):
++        """{row: its monitors' size} of the small rows that are switched on."""
++        return {row: lower.size_px(self._cfg("res"), self._share(name))
++                for row, name in ROWS if self._cfg(name) and hypr.active()}
++
++    def _set_rows(self, app, _value):
 +        # monitors come and go with this, so start over, but from update()
-+        if not self.started:
-+            return
-+        wanted = lower.size_px(self._cfg("res"), self._share()) \
-+            if self._cfg("lower") else None
-+        now = tuple(self.lower[0][0].size_px) if self.lower else None
-+        self._restart = wanted != now
++        if self.started:
++            self._restart = self._rows() != {
++                row: tuple(screen.size_px) for screen, _, row in self.small}
 +
      # -- desktop monitor arrangement --------------------------------------
  
      def _set_arrange(self, wanted):
-@@ -325,7 +468,8 @@ class DeskScene(Scene):
+@@ -325,7 +544,10 @@ class DeskScene(Scene):
                  if not all(order):
                      return
                  park = [displaymode.glasses_connector()]
 -                positions = layout.plan_positions(current, order, park=park)
-+                positions = layout.plan_positions(current, order, park=park,
-+                                                  below=self._below(current))
++                positions = layout.plan_positions(
++                    current, order, park=park,
++                    below=self._beside(current, "lower"),
++                    above=self._beside(current, "upper"))
                  self._apply_layout(positions)
                  print("  desk arrange : %s" % "  ".join(
                      "%s@(%d,%d)" % (c, p[0], p[1]) for c, p in sorted(
-@@ -345,6 +489,29 @@ class DeskScene(Scene):
+@@ -345,6 +567,58 @@ class DeskScene(Scene):
          except Exception as e:                          # noqa: BLE001
              print("  desk arrange failed: %s" % e, flush=True)
  
 +    def _hold_arrangement(self):
 +        """Hyprland can drop back to its own monitor positions after we have
-+        arranged them, which turns the pointer's path around; put ours back."""
++        arranged them, which turns the pointer's path around, and to its own
++        sizes, which stretches the small screens; put ours back."""
 +        now = time.monotonic()
-+        if (not hypr.active() or not self._cfg("arrange")
-+                or self._saved_positions is None or now < self._arrange_due):
++        if not hypr.active() or now < self._arrange_due:
 +            return
 +        self._arrange_due = now + ARRANGE_CHECK
++        changed = []
++        try:
++            # their streams once the new size has settled: at the next look
++            if self._reopen:
++                names, self._reopen = self._reopen, []
++                self.cap.reopen(names)
++                print("  desk streams : reopened %s" % " ".join(names),
++                      flush=True)
++            changed = self.cap.hold_sizes()
++            if changed:
++                self._reopen = changed
++                print("  desk sizes   : restored %s" % " ".join(changed),
++                      flush=True)
++        except Exception as e:                          # noqa: BLE001
++            print("  desk sizes failed: %s" % e, flush=True)
++        if not self._cfg("arrange") or self._saved_positions is None:
++            if not changed:
++                self._keep_monitors()
++            return
 +        try:
 +            current = displaymode.logical_layout()
 +            order = self._connector_order()
 +            glasses = displaymode.glasses_connector()
 +            if not glasses or not all(order):
 +                return
-+            positions = layout.plan_positions(current, order, park=[glasses],
-+                                              below=self._below(current))
++            positions = layout.plan_positions(
++                current, order, park=[glasses],
++                below=self._beside(current, "lower"),
++                above=self._beside(current, "upper"))
 +            if displaymode_hypr.plan_moves(current, positions):
 +                print("  desk arrange : positions changed, restoring",
 +                      flush=True)
 +                displaymode.apply_positions(positions)
++            elif not changed:
++                self._keep_monitors()
 +        except Exception as e:                          # noqa: BLE001
 +            print("  desk arrange failed: %s" % e, flush=True)
++
++    def _keep_monitors(self):
++        try:
++            hypr.keep_monitors(displaymode.glasses_connector())
++        except (RuntimeError, OSError) as e:
++            print("  desk rules   : %s" % e, flush=True)
 +
      def _restore_positions(self):
          """Put the real monitors back where `_saved_positions` found them,
          without tripping Mutter's "Logical monitors not adjacent" rejection.
-@@ -374,13 +541,21 @@ class DeskScene(Scene):
+@@ -374,13 +648,22 @@ class DeskScene(Scene):
          if self.app:
              self.app.reassert_output_soon()
  
 +    @staticmethod
-+    def _below(current):
-+        """{lower monitor: the side screen it hangs under}"""
-+        return {row[0]: row[0].replace("-lower", "") for row in current
-+                if row[0].startswith("refract-lower-")}
++    def _beside(current, name):
++        """{small monitor: its side screen} of the row called `name`"""
++        return {row[0]: row[0].replace("-" + name, "") for row in current
++                if row[0].startswith("refract-%s-" % name)}
 +
      def _connector_order(self):
          """The connectors behind each 3D screen, left to right."""
@@ -2621,22 +3672,29 @@ index f828235..09c957d 100644
 -                    if row[0].lower().startswith(("meta", "virtual"))]
 +                    if row[0].lower().startswith(("meta", "virtual",
 +                                                "refract-"))
-+                    and not row[0].startswith("refract-lower-")]
++                    and not row[0].startswith(("refract-lower-",
++                                               "refract-upper-"))]
          order = []
          vi = 0
          for i in range(len(self.screens)):
-@@ -426,14 +601,22 @@ class DeskScene(Scene):
+@@ -426,14 +709,28 @@ class DeskScene(Scene):
                                              distance=self._cfg("distance"),
                                              curve=self._cfg("curve"),
                                              mipmaps=True))
 +        specs = [("virtual", res), ("virtual", res)]
-+        self.lower = []
-+        if self._cfg("lower") and hypr.active():
-+            small = lower.size_px(res, self._share())
-+            specs += [("virtual", small), ("virtual", small)]
-+            self.lower = [(WorldScreen(app, small, curve=self._cfg("curve"),
-+                                       mipmaps=True), i) for i in (0, 2)]
++        self.small = []
++        rows = self._rows()
++        for row, name in ROWS:
++            if row not in rows:
++                continue
++            for i, side in ((0, "left"), (2, "right")):
++                specs.append(("virtual", rows[row],
++                              "refract-%s-%s" % (name, side)))
++                self.small.append((WorldScreen(
++                    app, rows[row], curve=self._cfg("curve"), mipmaps=True),
++                    i, row))
 +        self.look.reset()
++        self.nods.reset()
 +        self.gaze.reset()
          self._rebuild()
  
@@ -2650,15 +3708,28 @@ index f828235..09c957d 100644
          try:
              self.cap.start()
          except Exception as e:                          # noqa: BLE001
-@@ -461,6 +644,7 @@ class DeskScene(Scene):
+@@ -446,6 +743,12 @@ class DeskScene(Scene):
+         self.backlight.restore()
+         self.vehicle.calibrating = False
+         self.vehicle.integrator.reset()
++        if hypr.active():
++            hypr.forget_monitors()
++        self._reopen = []
++        if self.cinema:
++            self.cinema = None
++            self._rest(app, False)
+         # restore the desktop BEFORE the virtual monitors vanish
+         if self._saved_positions:
+             try:
+@@ -461,6 +764,7 @@ class DeskScene(Scene):
              self.cap.stop()
              self.cap = None
          self.screens = []
-+        self.lower = []
++        self.small = []
          # a resume from park must redo the whole bring-up
          self.started = False
          self._last_content = [0.0, 0.0, 0.0]
-@@ -493,20 +677,41 @@ class DeskScene(Scene):
+@@ -493,20 +797,41 @@ class DeskScene(Scene):
          head turn to its neighbour. An explicit angle tightens the arc; the
          screens then overlap, and the off-centre ones are pushed slightly
          further out so the one you face occludes them cleanly.
@@ -2701,36 +3772,115 @@ index f828235..09c957d 100644
          for i, screen in enumerate(self.screens):
              yaw = (i - (n - 1) / 2.0) * step
              # depth-stagger only when they overlap, so the focused screen
-@@ -515,6 +720,19 @@ class DeskScene(Scene):
+@@ -515,8 +840,88 @@ class DeskScene(Scene):
                              else 0.0)
              screen.set_geometry(width_m=width, distance=d, yaw=yaw,
                                  curve=self._cfg("curve"))
-+        if self.lower:
++        for row, name in ROWS:
++            mine = [(screen, i) for screen, i, r in self.small if r == row]
++            if not mine:
++                continue
 +            aspect = self.screens[0].size_px[0] / float(
 +                self.screens[0].size_px[1])
-+            wide, near, self._lower_deg = lower.geometry(
-+                width, distance, aspect, self._cfg("lower_nearer"),
-+                self._share())
-+            self._view_deg = lower.view_down(width, distance, aspect,
-+                                             self.app.fov, self._lower_deg,
-+                                             self._share())
-+            for screen, i in self.lower:
++            wide, near, off = lower.geometry(
++                width, distance, aspect, self._cfg(name + "_nearer"),
++                self._share(name))
++            self._row_deg[row] = off
++            self._view_deg[row] = lower.view_shift(
++                width, distance, aspect, self.app.fov, off, self._share(name))
++            for screen, i in mine:
 +                screen.set_geometry(width_m=wide, distance=near,
 +                                    yaw=self.screens[i]._geom["yaw"],
 +                                    curve=self._cfg("curve"))
++        if self.cinema:
++            screen = self._screen_at(self.cinema)
++            distance = self._cfg("cinema_distance")
++            screen.set_geometry(
++                width_m=cinema.width(
++                    screen.size_px[0] / float(screen.size_px[1]),
++                    self.app.fov, self.app.eye_w / float(self.app.eye_h),
++                    distance, self._cfg("cinema_size")),
++                distance=distance, yaw=0.0, curve=0.0)
          self._dirty = False
  
++    # -- cinema -----------------------------------------------------------
++
++    def _screen_at(self, on):
++        """The screen at (column, row), or None."""
++        column, row = on
++        if row == 0:
++            return self.screens[column] if column < len(self.screens) else None
++        return next((s for s, i, r in self.small if (i, r) == on), None)
++
++    def toggle_cinema(self, app):
++        if self.cinema:
++            self.leave_cinema(app)
++        else:
++            self.show_cinema(app, self.gaze.on or (self.mirror_index, 0))
++
++    def show_cinema(self, app, on):
++        """Fill the view with that screen, and leave the head alone."""
++        if not self.started or self._screen_at(on) is None:
++            return
++        before, self.cinema = self.cinema, on
++        laptop = (self.mirror_index, 0)
++        if self._cfg("passthrough") and laptop in (before, on) \
++                and before != on:
++            self._start_mirror()        # seen through otherwise: or stop it
++        if not before:
++            self._rest(app, True)
++        self._dirty = True
++        app.hud.close()
++        self.gaze.on = on               # so that _keyboard_to() knows
++        if hypr.active():
++            self._keyboard_to(app, on)
++        print("  cinema: %s" % (on,), flush=True)
++
++    def leave_cinema(self, app):
++        was, self.cinema = self.cinema, None
++        if was == (self.mirror_index, 0) and self._cfg("passthrough"):
++            self._start_mirror()
++        self._dirty = True
++        self.nods.reset()
++        self.gaze.reset()
++        app.hud.close()
++        # nobody has watched the centre meanwhile
++        app.recenter()
++        self._rest(app, False)
++        print("  cinema: off", flush=True)
++
++    @staticmethod
++    def _rest(app, on):
++        """Cinema does not follow the head: no camera and no infrared light
++        for the laptop lock meanwhile."""
++        if app.lock and on:
++            app.lock.stop()
++        elif app.lock and not app.quit:
++            app.lock.start()
++
      def _source(self, screen_index):
-@@ -530,6 +748,8 @@ class DeskScene(Scene):
+         """(capture, stream index) behind a screen. The mirror has its own
+         session; the two virtual monitors share the other one."""
+@@ -530,6 +935,8 @@ class DeskScene(Scene):
          if self.mcap:
              self.mcap.stop()
              self.mcap = None
-+        if self._cfg("passthrough"):
++        if self._cfg("passthrough") and self.cinema != (self.mirror_index, 0):
 +            return
          try:
              self.mcap = ScreenCapture([("monitor", self.mirror_connector)],
                                        capture=True)
-@@ -567,6 +787,10 @@ class DeskScene(Scene):
+@@ -556,6 +963,9 @@ class DeskScene(Scene):
+     def centre_on(self, index):
+         """Swing the arc so screen `index` is straight ahead -- reaching the
+         left monitor should not require turning 76 degrees."""
++        if self.cinema:
++            self.show_cinema(self.app, (index % max(1, len(self.screens)), 0))
++            return
+         if not self.screens:
+             return
+         index = max(0, min(len(self.screens) - 1, index))
+@@ -567,8 +977,12 @@ class DeskScene(Scene):
      # -- frame ------------------------------------------------------------
  
      def update(self, app, dt):
@@ -2739,25 +3889,48 @@ index f828235..09c957d 100644
 +            self.exit(app)
 +            self.enter(app)
          if self.failed:
-             app.status.set_lines(["Refract Desk: %s" % self.failed,
+-            app.status.set_lines(["Refract Desk: %s" % self.failed,
++            app.status.set_lines(["Etalon Desk: %s" % self.failed,
                                    "Esc  menu, to quit"])
-@@ -597,7 +821,10 @@ class DeskScene(Scene):
+             return
+ 
+@@ -588,7 +1002,7 @@ class DeskScene(Scene):
+         if self.mcap:
+             self.mcap.pump(0.0)
+         if not self.cap.ready():
+-            app.status.set_lines(["Refract Desk: bringing up displays...",
++            app.status.set_lines(["Etalon Desk: bringing up displays...",
+                                   "Esc  cancel"], ttl=0.5)
+             return
+         if not self.started:
+@@ -597,60 +1011,89 @@ class DeskScene(Scene):
              self._apply_stored(app)
              self._start_mirror()
              self._report_layout()
-+            if self.lower:
++            if any(row > 0 for _, _, row in self.small):
 +                self._fill_lower()
  
 +        self._hold_arrangement()
          if self._dirty:
              self._rebuild()
  
-@@ -609,48 +836,68 @@ class DeskScene(Scene):
+         now = time.monotonic()
+         focus = self._focused_index(app)
+         for i, screen in enumerate(self.screens):
++            if self.cinema and self.cinema != (i, 0):
++                continue                # not shown
+             hz = (CONTENT_HZ_FOCUS if i == focus else
+                   CONTENT_HZ_IDLE if self._fast else CONTENT_HZ_IDLE_SLOW)
              if hz > 0.0 and now - self._last_content[i] < 1.0 / hz:
                  continue
              src, idx = self._source(i)
 -            if not src:
--                continue
++            if src and self._show(screen, src, idx):
++                self._last_content[i] = now
++                self.frames_written[i] += 1
++        for i, (screen, side, row) in enumerate(self.small):
++            if self.cinema and self.cinema != (side, row):
+                 continue
 -
 -            # Fast path: the frame goes from the PipeWire buffer into the
 -            # texture in C, without PyGObject copying 8 MB through a `bytes`.
@@ -2788,13 +3961,11 @@ index f828235..09c957d 100644
 -            self._last_content[i] = now
 -            data, gw, gh = got
 -            if (gw, gh) != tuple(screen.size_px):
-+            if src and self._show(screen, src, idx):
-+                self._last_content[i] = now
-+                self.frames_written[i] += 1
-+        for i, (screen, _side) in enumerate(self.lower):
 +            if self._show(screen, self.cap, 2 + i):
-+                self.lower_frames[i] += 1
-+        self._steer(app, dt)
++                self.small_frames[side, row] = \
++                    self.small_frames.get((side, row), 0) + 1
++        if not self.cinema:
++            self._steer(app, dt)
 +
 +    def _fill_lower(self):
 +        command = shlex.split(self._cfg("lower_command") or "")
@@ -2830,7 +4001,7 @@ index f828235..09c957d 100644
 +                return False
 +            self._fast = False
 +            self._fast_retired = rc
-+
+ 
 +        got = src.latest(idx)
 +        if not got:
 +            return False
@@ -2840,7 +4011,7 @@ index f828235..09c957d 100644
 +            self._dirty = True
 +        screen.write(data)
 +        return True
- 
++
 +    def _steer(self, app, dt):
 +        """Where the screens are, by where the head points."""
          # follow: the screens stay put until the head turns past the
@@ -2856,49 +4027,83 @@ index f828235..09c957d 100644
              threshold = self._cfg("follow_threshold")
              delta = head_yaw - self.follow_yaw
              if abs(delta) > threshold:
-@@ -665,6 +912,58 @@ class DeskScene(Scene):
+@@ -665,6 +1108,92 @@ class DeskScene(Scene):
          else:
              self.carousel = self.carousel_target
  
 +        # only in the steady mode: in the other the head's own pitch does it
-+        if self.lower and self._cfg("yaw_only"):
++        if self.small and self._cfg("yaw_only"):
++            there = {row for _, _, row in self.small}
 +            side = (self._focused_index(app) != self.mirror_index
 +                    or not self._cfg("passthrough"))
-+            self.look.update(app.head.down_deg() if app.head else None,
-+                             self._cfg("look_down"), dt, facing_side=side)
++            if self._cfg("row_switch") == "nod":
++                self._nod(app, there, side)
++                self.look.glide(dt)
++            else:
++                self.look.update(
++                    app.head.down_deg() if app.head else None,
++                    self._cfg("look_down") if 1 in there else None,
++                    self._cfg("look_up") if -1 in there else None,
++                    dt, facing_side=side)
 +        else:
 +            self.look.reset()
 +        self.gaze.update(self._looking_at(app), dt)
 +        if self._cfg("gaze_keyboard") and hypr.active() \
 +                and not app.hud.open:
-+            on = self.gaze.keyboard()
++            on = self.gaze.keyboard(self._cfg("gaze_after"))
 +            if on is not None:
-+                self._keyboard_to(on)
++                self._keyboard_to(app, on)
++
++    def _nod(self, app, there, facing_side):
++        angles = app.head.nod_deg() if app.head else None
++        if angles is None:
++            return
++        now = time.monotonic()
++        way = self.nods.update(now, *angles, self._cfg("nod_size"))
++        # in front of the real laptop there are no small screens, and nods
++        # are for whoever is behind it; in the menu, for the menu
++        if way and facing_side and not app.hud.open:
++            row = self.look.nod(way, there, now)
++            print("  nod %s -> row %+d" % ("down" if way > 0 else "up", row),
++                  flush=True)
++
++    def on_head_bob(self, app):
++        self.look.undo_nods(time.monotonic())
++        self.nods.reset()
 +
 +    def _looking_at(self, app):
-+        """(column, lower row?) of the screen in front of the wearer."""
++        """(column, row) of the screen in front of the wearer; rows as in
++        lower.Look."""
 +        if not self.screens:
 +            return None
 +        column = gaze.nearest(
 +            [math.degrees(s._geom["yaw"]) - self.follow_yaw - self.carousel
 +             for s in self.screens], head_yaw_deg(app.head_rot()),
 +            self.gaze.on[0] if self.gaze.on else None)
-+        low = self.look.low
-+        if self.lower and not self._cfg("yaw_only"):
++        row = self.look.row
++        if self.small and not self._cfg("yaw_only"):
 +            down = app.head.down_deg() if app.head else None
-+            low = down is not None and down > self._lower_deg * 0.5
-+        # there is none under the middle one
-+        return column, bool(low and any(i == column for _, i in self.lower))
++            row = 0
++            if down is not None:
++                down += self._cfg("side_height")    # from the side screens
++                row = 1 if down > 0 else -1
++                if abs(down) <= self._row_deg.get(row, 1e9) * 0.5:
++                    row = 0
++        # there are none under and over the middle one
++        return column, row if any(
++            (i, r) == (column, row) for _, i, r in self.small) else 0
 +
-+    def _keyboard_to(self, on):
-+        column, low = on
++    def _keyboard_to(self, app, on):
++        column, row = on
 +        name = (self.mirror_connector if column == self.mirror_index else
-+                "refract-%s%s" % ("lower-" if low else "",
++                "refract-%s%s" % ({1: "lower-", -1: "upper-"}.get(row, ""),
 +                                  "left" if column == 0 else "right"))
 +
 +        def focus():
 +            try:
-+                hypr.focus_monitor(name)
++                if hypr.go_to(name, lambda: (self.gaze.on == on
++                                             and not app.hud.open)):
++                    print("  gaze -> %s" % name, flush=True)
 +            except RuntimeError as e:
 +                print("  gaze: %s" % e, flush=True)
 +        # hyprctl takes a few milliseconds, which would cost a frame
@@ -2915,9 +4120,15 @@ index f828235..09c957d 100644
      def _report_layout(self):
          """Print where the compositor actually put the monitors.
  
-@@ -688,6 +987,20 @@ class DeskScene(Scene):
+@@ -687,7 +1216,26 @@ class DeskScene(Scene):
+     def render_eye(self, app, eye):
          if self.failed or not self.screens:
              return
++        if self.cinema:
++            screen = self._screen_at(self.cinema)
++            screen.smooth = bool(self._cfg("smooth"))
++            screen.render(app.mvp(eye, rot=np.eye(3, dtype="f4")))
++            return
          world = rot_y(math.radians(self.follow_yaw + self.carousel))
 +        # fully world-locked: keep the desk upright, at the height of the
 +        # reference gaze (the laptop, with tools/laptop-lock running)
@@ -2936,42 +4147,69 @@ index f828235..09c957d 100644
          rot = app.head_rot()
          if self._cfg("yaw_only"):
              # vehicle compensation only composes cleanly once pitch and roll
-@@ -697,11 +1010,32 @@ class DeskScene(Scene):
+@@ -697,11 +1245,42 @@ class DeskScene(Scene):
                      and not self.vehicle.calibrating):
                  vehicle_yaw = VEHICLE_YAW_SIGN * self.vehicle.integrator.yaw_deg
              rot = yaw_only(rot, offset_deg=-vehicle_yaw)
 +            if self.look.at:
-+                rot = rot @ head_rot_x(-math.radians(self._view_deg
-+                                                     * self.look.at))
++                rot = rot @ head_rot_x(-math.radians(self.glide_deg()))
          mvp = app.mvp(eye, world=world, rot=rot)
          smooth = bool(self._cfg("smooth"))
 -        for screen in self.screens:
 +        for i, screen in enumerate(self.screens):
 +            if i == self.mirror_index and self._cfg("passthrough"):
 +                continue
-             screen.smooth = smooth
--            screen.render(mvp)
++            screen.smooth = smooth
 +            lift = elevation
 +            if level and i == self.mirror_index and app.head:
 +                lift = app.head.elevation()      # stays on the laptop
 +            model = mvp
 +            if lift:
 +                model = model @ raise_screen(screen._geom["yaw"], lift)
-+            dim, back = self._stand_out((i, False), screen._geom["distance"])
++            dim, back = self._stand_out((i, 0), screen._geom["distance"])
 +            if back:
 +                model = model @ gaze.step_back(screen._geom["yaw"], back)
 +            screen.render(model, dim)
-+        for screen, side in self.lower:
-+            screen.smooth = smooth
-+            dim, back = self._stand_out((side, True), screen._geom["distance"])
-+            screen.render(mvp @ lower.place(
-+                screen._geom["yaw"], screen._geom["distance"],
-+                elevation - math.radians(self._lower_deg),
-+                self._cfg("lower_lean"), back), dim)
++        for screen, side, row in self.small:
+             screen.smooth = smooth
+-            screen.render(mvp)
++            dim, back = self._stand_out((side, row), screen._geom["distance"])
++            screen.render(mvp @ self.small_model(screen, row, elevation, back),
++                          dim)
++
++    def small_model(self, screen, row, elevation=0.0, back=0.0):
++        """Model matrix of a small screen, as lower.place()."""
++        return lower.place(
++            screen._geom["yaw"], screen._geom["distance"],
++            elevation - math.radians(row * self._row_deg[row]),
++            self._cfg("lower_lean") if row > 0 else -self._cfg("upper_tilt"),
++            back)
++
++    def glide_deg(self):
++        """Degrees the view is moved down now, for a small row."""
++        return self.look.at * self._view_deg.get(
++            1 if self.look.at > 0 else -1, 0.0)
  
      # -- input ------------------------------------------------------------
  
-@@ -767,6 +1101,20 @@ class DeskScene(Scene):
+@@ -751,10 +1330,14 @@ class DeskScene(Scene):
+             self.on_command(app, "follow")
+         elif key in (g.KEY_1, g.KEY_2, g.KEY_3):
+             self.centre_on({g.KEY_1: 0, g.KEY_2: 1, g.KEY_3: 2}[key])
++        elif key == g.KEY_M:
++            self.toggle_cinema(app)
+         elif key == g.KEY_COMMA:
+-            self.centre_on(self._focused_index(app) - 1)
++            self.centre_on((self.cinema[0] if self.cinema else
++                            self._focused_index(app)) - 1)
+         elif key == g.KEY_PERIOD:
+-            self.centre_on(self._focused_index(app) + 1)
++            self.centre_on((self.cinema[0] if self.cinema else
++                            self._focused_index(app)) + 1)
+         else:
+             return False
+         return True
+@@ -767,6 +1350,22 @@ class DeskScene(Scene):
                  self.follow_yaw = 0.0
              app.config_dirty = True
              self._say("follow %s" % ("on" if cfg["follow"] else "off"))
@@ -2989,6 +4227,8 @@ index f828235..09c957d 100644
 +            if self.panel_deg is None or abs(deg - self.panel_deg) >= 1.5:
 +                self.panel_deg = deg
 +                self._dirty = True
++        elif cmd == "cinema":
++            self.toggle_cinema(app)
          elif cmd == "curve":
              cfg["curve"] = 0.0 if self._cfg("curve") > 0.5 else 1.0
              app.config_dirty = True
@@ -3197,7 +4437,7 @@ index 0000000..860a085
 +            d.text((x + w - 10, top + 16), "+/- %.0f" % span, font=_font(20),
 +                   anchor="rm", fill=theme.MUTED)
 diff --git a/refract/shell/globalsettings.py b/refract/shell/globalsettings.py
-index 1e5677d..7e7d3bc 100644
+index 1e5677d..94cbe05 100644
 --- a/refract/shell/globalsettings.py
 +++ b/refract/shell/globalsettings.py
 @@ -7,11 +7,18 @@ Built fresh on each open so availability tracks reality (no IMU running
@@ -3246,7 +4486,7 @@ index 1e5677d..7e7d3bc 100644
 +        msg = "Select again to LOG OUT and start the VR browser"
 +        app.status.set_lines([msg, "save your work first"], ttl=10)
 +        subprocess.Popen(["notify-send", "-t", "10000", "-i", "refract",
-+                          "Refract", msg])
++                          "Etalon", msg])
 +        return
 +    _vr_asked[0] = 0.0
 +    app.save_config()
@@ -3260,7 +4500,7 @@ index 1e5677d..7e7d3bc 100644
                  options=((60, "60 Hz"), (90, "90 Hz"), (120, "120 Hz"),
                           (240, "240 Hz")),
                  on_change=_set_imu_rate, available=has_imu),
-+        Setting("Remove yaw drift", BOOL, key="drift_filter", default=True,
++        Setting("Remove drift", BOOL, key="drift_filter", default=True,
 +                on_change=_set_drift_filter, available=has_imu),
          # the glasses' extended report (msgId 0x53): raw accelerometer +
          # gyro, which the reliable temple-tap detector needs. Head tracking
@@ -3276,8 +4516,27 @@ index 1e5677d..7e7d3bc 100644
          Setting("HUD key", INFO, text=hud_keys),
          Setting("Triple head-bob opens HUD", BOOL, key="head_bob",
                  default=True, available=has_imu),
+@@ -80,7 +116,7 @@ def global_schema(app):
+         Setting("Brightness", INFO,
+                 text="blocked while head tracking runs"),
+         Setting("Volume", INFO, text="blocked while head tracking runs"),
+-        Setting("Display Handoff", INFO, text="refract.ctl handoff"),
++        Setting("Display Handoff", INFO, text="etalon-ctl handoff"),
+     ]
+ 
+ 
+@@ -90,7 +126,8 @@ def about_schema(app):
+     Short on purpose -- each line has to fit the HUD panel. The full texts:
+     LICENSE (Refract) and docs/THIRD-PARTY.md (everything bundled)."""
+     return [
+-        Setting("Refract", INFO, text=__version__),
++        Setting("Etalon", INFO, text=__version__),
++        Setting("Based on", INFO, text="Refract, by Parhelia Technology"),
+         Setting("Refract licence", INFO, text="MIT (c) 2026 Parhelia Technology"),
+         Setting("VITURE SDK", INFO, text="%s (libviture_one_sdk)" % SDK_VERSION),
+         Setting("SDK licence", INFO, text="VITURE SDK License Agreement"),
 diff --git a/refract/shell/hud.py b/refract/shell/hud.py
-index 95a76b3..bad4d74 100644
+index 95a76b3..68afd7a 100644
 --- a/refract/shell/hud.py
 +++ b/refract/shell/hud.py
 @@ -19,7 +19,9 @@ import time
@@ -3342,7 +4601,7 @@ index 95a76b3..bad4d74 100644
          elif self.page == "about":
              for s in about_schema(self.app):
                  rows.append(Row("setting", s.label, setting=s))
-@@ -206,11 +210,13 @@ class Hud:
+@@ -206,12 +210,14 @@ class Hud:
          else:
              for s in global_schema(self.app):
                  rows.append(Row("setting", s.label, setting=s))
@@ -3352,13 +4611,15 @@ index 95a76b3..bad4d74 100644
 -        # Quit lives on EVERY page: the one action you must be able to reach
 -        # from anywhere, keyboard or not.
 -        rows.append(Row("quit", "Really quit? choose again to confirm"
+-                        if self._confirm_quit else "Quit Refract"))
 +        # Quit lives on every menu page: the one action you must be able to
 +        # reach from anywhere, keyboard or not.
 +        if self.page != "diag":
 +            rows.append(Row("quit", "Really quit? choose again to confirm"
-                         if self._confirm_quit else "Quit Refract"))
++                        if self._confirm_quit else "Quit Etalon"))
          self.rows = rows
          self.row = max(0, min(len(rows) - 1, self.row))
+         return rows
 @@ -225,7 +231,9 @@ class Hud:
          scene = self.app.scene
          vals = tuple(S.format_value(self.app, r.setting)
@@ -3457,7 +4718,7 @@ index 95a76b3..bad4d74 100644
  
          scene = self.app.scene
 -        d.text((44, 46), "REFRACT", font=_font(34), anchor="lm", fill=TEXT)
-+        d.text((44, 46), "REFRACT", font=_font(34), anchor="lm",
++        d.text((44, 46), "ETALON", font=_font(34), anchor="lm",
 +               fill=theme.TEXT)
          d.text((w - 44, 46), "in: %s" % (scene.title if scene else "-"),
 -               font=_font(26), anchor="rm", fill=MUTED)
@@ -3865,6 +5126,28 @@ index 0000000..a54edab
 +        if self._moved:
 +            self._moved = None
 +            _swaync("--reload-config")      # which forgets the monitor
+diff --git a/refract/shell/testcard.py b/refract/shell/testcard.py
+index 4a3573e..aca0780 100644
+--- a/refract/shell/testcard.py
++++ b/refract/shell/testcard.py
+@@ -39,7 +39,7 @@ def card_image(w=1024, h=576):
+         d.line([80 + i, h - 90, 80 + i, h - 60],
+                fill=(int(255 * t), int(120 + 80 * math.sin(t * 6.28)),
+                      int(255 * (1 - t)), 255))
+-    d.text((w // 2, h // 2 - 40), "REFRACT", font=big, anchor="mm",
++    d.text((w // 2, h // 2 - 40), "ETALON", font=big, anchor="mm",
+            fill=(255, 255, 255, 255))
+     d.text((w // 2, h // 2 + 40), "core runtime test card", font=small,
+            anchor="mm", fill=(200, 210, 225, 255))
+@@ -102,7 +102,7 @@ class TestCardScene(Scene):
+         self.panel = WorldScreen(app, (640, 360), width_m=0.55,
+                                  distance=1.3, yaw=0.85, curve=0.0,
+                                  alpha=True)
+-        self.panel.write(panel_image("Refract", ("scene stack live",
++        self.panel.write(panel_image("Etalon", ("scene stack live",
+                                                  "Esc opens the menu"), focused=True))
+         # a restored config must TAKE EFFECT, not merely be displayed
+         S.apply_all(app, self.settings_schema())
 diff --git a/tests/selftest.py b/tests/selftest.py
 index 223d244..7efcc55 100644
 --- a/tests/selftest.py
@@ -3884,12 +5167,182 @@ index 223d244..7efcc55 100644
  def check(name, cond, detail=""):
      if not cond:
          raise AssertionError("%s FAILED %s" % (name, detail))
+diff --git a/tests/smoke_hud.py b/tests/smoke_hud.py
+index 8b1da1c..ab55043 100644
+--- a/tests/smoke_hud.py
++++ b/tests/smoke_hud.py
+@@ -225,8 +225,8 @@ def main():
+     texts = {r.label: r.setting.text for r in hud.rows if r.setting}
+     from refract import __version__
+     from refract.core.viture_sdk import SDK_VERSION
+-    check("About shows the Refract version", texts.get("Refract") == __version__,
+-          str(texts.get("Refract")))
++    check("About shows the version", texts.get("Etalon") == __version__,
++          str(texts.get("Etalon")))
+     check("About shows the SDK version", SDK_VERSION in texts.get("VITURE SDK", ""),
+           str(texts.get("VITURE SDK")))
+     check("About names both licences",
+diff --git a/tests/test_cinema.py b/tests/test_cinema.py
+new file mode 100644
+index 0000000..87e2159
+--- /dev/null
++++ b/tests/test_cinema.py
+@@ -0,0 +1,149 @@
++"""Cinema mode: one screen, fixed to the view. No glasses needed; the drawing
++itself is tested where there is a GPU."""
++import math
++import os
++import sys
++from types import SimpleNamespace as N
++
++import numpy as np
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++from refract.core import hypr, keys                         # noqa: E402
++from refract.core import render                             # noqa: E402
++from refract.core.head import rot_y                         # noqa: E402
++from refract.desk import cinema, scene as desk_scene        # noqa: E402
++
++FOV, VIEW = 23.5, 16 / 9
++hypr.active = lambda: False
++
++# -- size: it fits, whatever its shape and distance
++for d in (1.0, 3.0, 10.0):
++    high = 2 * d * math.tan(math.radians(FOV / 2))
++    assert abs(cinema.width(16 / 9, FOV, VIEW, d, 1.0) - high * VIEW) < 1e-9
++    assert abs(cinema.width(1920 / 720, FOV, VIEW, d, 1.0) - high * VIEW) < 1e-9
++    assert abs(cinema.width(4 / 3, FOV, VIEW, d, 0.5) - high * 2 / 3) < 1e-9
++
++
++class Lock:
++    on = True
++
++    def start(self):
++        self.on = True
++
++    def stop(self):
++        self.on = False
++
++
++class Screen:
++    smooth = False
++
++    def __init__(self, size):
++        self.size_px, self.shown, self._geom = size, [], None
++
++    def set_geometry(self, **k):
++        self._geom = k
++
++    def render(self, mvp, dim=1.0):
++        self.shown.append(mvp)
++
++
++def desk(app=None, screen=Screen):
++    s = desk_scene.DeskScene()
++    log = []
++    s.app = app or N()
++    s.app.__dict__.update(
++        config={"desk": {"passthrough": True}}, fov=FOV, eye_w=1920,
++        eye_h=1080, ipd=0.064, lock=Lock(), keys=keys, config_dirty=False,
++        hud=N(open=False, close=lambda: log.append("hud closed")), head=None,
++        recenter=lambda: log.append("recentered"), quit=False,
++        status=N(set_lines=lambda *a, **k: log.append(a[0][0])),
++        proj=render.perspective(FOV, VIEW), turned=np.eye(3, dtype="f4"))
++    s.app.head_rot = lambda: s.app.turned
++    s.app.mvp = lambda *a, **k: render.App.mvp(s.app, *a, **k)
++    s.screens = [screen((1920, 1080)) for _ in range(3)]
++    s.small = [(screen((1920, 720)), i, r) for r in (1, -1) for i in (0, 2)]
++    s.labels = ["left", "centre", "right"]
++    s._start_mirror = lambda: log.append("mirror %s" % (s.cinema,))
++    s.started = True
++    s._rebuild()
++    return s, s.app, log
++
++
++s, app, log = desk()
++before = [dict(x._geom) for x in s.screens]
++s.gaze.on = (0, 0)
++s.on_command(app, "cinema")
++assert s.cinema == (0, 0) and not app.lock.on and "hud closed" in log
++assert not any(x.startswith("mirror") for x in log), "the laptop is not shown"
++s._rebuild()
++shots = []
++for turn in (0.0, 0.5, -1.2):                   # the head does not matter
++    app.turned = rot_y(turn)
++    for eye in (0, 1):
++        s.render_eye(app, eye)
++    shots.append(s.screens[0].shown[-2:])
++assert all(np.allclose(a, b) for x in shots for a, b in zip(x, shots[0]))
++assert not any(x.shown for x in s.screens[1:] + [x[0] for x in s.small])
++g = s.screens[0]._geom
++for eye in (0, 1):                              # all of it in view, both eyes
++    c = np.array([[x * g["width_m"] / 2, y * g["width_m"] / VIEW / 2,
++                   -g["distance"], 1] for x in (-1, 1) for y in (-1, 1)])
++    c = (shots[0][eye] @ c.T).T
++    c = c[:, :2] / c[:, 3:]
++    assert np.allclose(abs(c[:, 1]), 0.95) and abs(c[:, 0]).max() < 1.0, c
++
++# another screen, the laptop, and back
++s.centre_on(2)
++assert s.cinema == (2, 0)
++s.show_cinema(app, (2, -1))
++s._rebuild()
++assert s.small[3][0]._geom["yaw"] == 0.0
++s.centre_on(1)
++assert s.cinema == (1, 0) and log[-2:] == ["mirror (1, 0)", "hud closed"]
++s.toggle_cinema(app)
++assert s.cinema is None and app.lock.on
++assert "mirror None" in log and log[-1] == "recentered"
++s._rebuild()
++assert [x._geom for x in s.screens] == before, "the layout is as it was"
++
++# a screen that is gone
++s.show_cinema(app, (1, 1))
++assert s.cinema is None
++labels = [r.label for r in s.settings_schema()]
++assert "Cinema mode: this screen" in labels and "Cinema size" not in labels
++s.on_key(app, keys.KEY_M, 0, 1, 0)
++labels = [r.label for r in s.settings_schema()]
++assert "Leave cinema mode" in labels and "Cinema size" in labels
++
++# -- drawn for real
++try:
++    import moderngl
++    ctx = moderngl.create_standalone_context(backend="egl")
++except Exception as e:                                      # noqa: BLE001
++    print("no GPU, drawing not tested: %s" % e)
++else:
++    gl = N(ctx=ctx, moderngl=moderngl, screen_prog=ctx.program(
++        vertex_shader=render.SCREEN_VERT, fragment_shader=render.SCREEN_FRAG))
++    s, app, log = desk(gl, lambda size: render.WorldScreen(gl, size,
++                                                           mipmaps=True))
++    img = np.zeros((1080, 1920, 4), np.uint8)
++    img[:540, :960, 0] = 255                    # red: upper left
++    img[540:, 960:, 1] = 255                    # green: lower right
++    img[540:, :960, 2] = 255                    # blue: lower left
++    img[:540, 960:, :3] = 255
++    s.screens[0].write(img.tobytes())
++    s.show_cinema(app, (0, 0))
++    s._rebuild()
++    fbo = ctx.simple_framebuffer((1920, 1080))
++    fbo.use()
++    fbo.clear()
++    app.turned = rot_y(0.8)
++    s.render_eye(app, 0)
++    out = np.frombuffer(fbo.read(), np.uint8).reshape(1080, 1920, 3)[::-1]
++    assert (out[200, 400] == (255, 0, 0)).all(), out[200, 400]
++    assert (out[800, 1500] == (0, 255, 0)).all()
++    assert (out[800, 400] == (0, 0, 255)).all()
++    lit = (out.max(2) > 0).mean()
++    assert 0.87 < lit < 0.92, lit               # 0.95 each way
++    print("drawn on the GPU")
++print("cinema: ok")
 diff --git a/tests/test_drift.py b/tests/test_drift.py
 new file mode 100644
-index 0000000..158459a
+index 0000000..4e2271b
 --- /dev/null
 +++ b/tests/test_drift.py
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,128 @@
 +"""Yaw drift removal, on made-up heads. No glasses needed."""
 +import json
 +import math
@@ -3961,6 +5414,21 @@ index 0000000..158459a
 +_, t, off = wear(d, 60, 0.5, sight=2.0, raw=False)
 +assert abs(d.rate - 0.5) < 0.15, d.rate
 +
++# 2.4 deg/s, seen on 2027-01-01: more than the filter used to believe
++for drift in (-2.4, 4.0):
++    d = YawDrift()
++    _, t, off = wear(d, 15, drift, look=40)
++    assert abs(d.rate - drift) < 0.15, (drift, d.rate)
++    errors, _, _ = wear(d, 60, drift, look=40, t=t, off=off)
++    assert slope(errors) < 0.08, slope(errors)
++
++# a smooth slow turn is as quiet, but the gyro tells that it is one
++d, rng = YawDrift(), random.Random(2)
++for i in range(20 * HZ):
++    d.feed(i / HZ, 3.5 * i / HZ, tuple(math.radians(rng.gauss(b, 0.3))
++                                       for b in (.6, -.2, .6 + 3.5)))
++assert d.rate == 0.0, d.rate
++
 +# a long steady turn is not taken for drift
 +d = YawDrift()
 +_, t, off = wear(d, 40, 0.3)
@@ -4005,10 +5473,10 @@ index 0000000..158459a
 +print("drift: ok")
 diff --git a/tests/test_gaze.py b/tests/test_gaze.py
 new file mode 100644
-index 0000000..cf47687
+index 0000000..4b03249
 --- /dev/null
 +++ b/tests/test_gaze.py
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,90 @@
 +"""Drawing in the screen being looked at. No glasses needed."""
 +import math
 +import os
@@ -4068,18 +5536,50 @@ index 0000000..cf47687
 +    moved = gaze.step_back(yaw, 0.05) @ at
 +    assert abs(math.hypot(moved[0], moved[2]) - 0.45) < 1e-5
 +    assert abs(math.atan2(moved[0], -moved[2]) - yaw) < 1e-5
++# the delay is a setting
++hold(L, 1)
++assert g.keyboard(1.5) is None
++hold(L, 1)
++assert g.keyboard(1.5) == L
++
++# -- keyboard and mouse: not under a moving mouse, no jump if there already
++from refract.core import hypr                               # noqa: E402
++
++
++def go(cursor, focused="a", wanted=lambda: True):
++    went, slept, places = [], [], iter(cursor)
++    real = hypr.ctl, hypr.monitors, hypr.focus_monitor
++    hypr.ctl = lambda *_a: next(places)
++    hypr.monitors = lambda: [{"name": n, "focused": n == focused}
++                             for n in "ab"]
++    hypr.focus_monitor = went.append
++    try:
++        assert hypr.go_to("b", wanted, slept.append) == bool(went)
++    finally:
++        hypr.ctl, hypr.monitors, hypr.focus_monitor = real
++    return went, sum(slept)
++
++
++assert go(["1, 1"] * 2)[0] == ["b"] and go(["1, 1"] * 2)[1] < 0.1
++assert go(["1, 1"] * 2, focused="b")[0] == []
++moved, waited = go(["1, 1", "2, 1", "3, 1", "3, 1"])
++assert moved == ["b"] and waited > 0.5
++left = iter([True, False])
++assert go(["1, 1", "2, 1", "3, 1"], wanted=lambda: next(left))[0] == []
 +print("gaze: ok")
 diff --git a/tests/test_laptop_lock.py b/tests/test_laptop_lock.py
 new file mode 100644
-index 0000000..1afbca1
+index 0000000..49183bb
 --- /dev/null
 +++ b/tests/test_laptop_lock.py
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,204 @@
 +import importlib.util
 +import os
++import time
 +
 +import numpy as np
 +
++from refract.core.drift import YawDrift
 +from refract.core.head import Head
 +
 +_spec = importlib.util.spec_from_file_location(
@@ -4111,6 +5611,54 @@ index 0000000..1afbca1
 +    head.eref, head._goal = (0.0, 0.0, 0.0), None
 +    head.euler = (0.0, 0.0, 8.0)            # ordinary drift is corrected
 +    assert head.aim(0.0, 0.0) and not head.aim_refused
++
++
++def test_one_bad_sighting_does_not_move_the_height():
++    head = Head()
++    head.drift = YawDrift()
++    head.euler = (0.0, 40.0, 0.0)
++    head.recenter()
++
++    def see(*downs):
++        for d in downs:
++            head.aim(0.0, d)
++            if head._goal:                      # as when the glide is over
++                head.eref, head._goal = head._goal, None
++        return head.eref[1]
++
++    assert abs(see(2.0, 2.3, 1.8, 2.1) - 42.0) < 1.0
++    held = head.eref[1]
++    assert see(-3.0, 2.0, 5.0, 2.2, -2.5, 1.9) == held
++    # sitting up: the laptop is lower now, and stays there
++    assert abs(see(6.0, 6.2, 5.9, 6.1, 6.0) - 46.0) < 1.0
++    assert abs(see(-3.0) - 46.0) < 1.0
++    head.euler = (0.0, 30.0, 0.0)
++    head.recenter()                             # by hand: forget all that
++    assert head.eref[1] == 30.0 and abs(see(2.0) - 32.0) < 0.1
++    assert head.aim(0.0, 9.0, force=True) and head._goal[1] == 39.0
++
++
++def test_the_lock_is_started_again_if_it_dies():
++    class Dead:
++        def wait(self, *_):
++            return 1
++
++    from refract.__main__ import LaptopLock
++    keep, started = LaptopLock(), []
++    keep.start = lambda: started.append(1)
++    keep.process = Dead()
++    keep._watch(keep.process, time.monotonic() - 5)     # cannot work
++    keep._watch(Dead(), time.monotonic() - 60)          # stopped by us
++    assert not started
++    keep._watch(keep.process, time.monotonic() - 60)
++    assert started
++
++
++def test_a_beacon_near_the_edge_of_the_frame():
++    frames = [np.zeros((lock.H, lock.W), np.uint8)] * 5
++    for y in (3, lock.H - 9):
++        for dy in (-5, 5):
++            assert lock.beacon._plain(frames, [(300, y)] * 5, -6, dy)
 +
 +
 +def test_finds_the_panel_and_rejects_a_cut_off_one():
@@ -4221,13 +5769,21 @@ index 0000000..1afbca1
 +            page.draw(img, ImageDraw.Draw(img), None, time.time())
 +            pages.append(img)
 +        assert len({p.tobytes() for p in pages}) == 4
++
++
++if __name__ == "__main__":
++    for name, test in sorted(globals().items()):
++        if name.startswith("test_"):
++            test()
++            print("ok ", name)
++    print("laptop lock: ok")
 diff --git a/tests/test_lower.py b/tests/test_lower.py
 new file mode 100644
-index 0000000..33fb9c8
+index 0000000..fc0692c
 --- /dev/null
 +++ b/tests/test_lower.py
-@@ -0,0 +1,131 @@
-+"""The lower row of monitors: where they are, and when the view goes there.
+@@ -0,0 +1,236 @@
++"""The small rows of monitors: where they are, and when the view goes there.
 +No glasses needed."""
 +import math
 +import os
@@ -4238,6 +5794,7 @@ index 0000000..33fb9c8
 +sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 +from refract.core.head import Head, rot_x, rot_y            # noqa: E402
 +from refract.core.render import perspective                 # noqa: E402
++from refract.core.displaymode_hypr import _overlaps, plan_moves  # noqa: E402
 +from refract.desk import lower                              # noqa: E402
 +from refract.desk.layout import plan_positions              # noqa: E402
 +
@@ -4267,9 +5824,81 @@ index 0000000..33fb9c8
 +                or at[b][0] + size[b][0] <= at[a][0]
 +                or at[a][1] + size[a][1] <= at[b][1]
 +                or at[b][1] + size[b][1] <= at[a][1]), (a, b, at)
++# one more over each: the side screens stay, nothing overlaps or is cut off
++six = now + [("refract-upper-left", 13440, 0, 1920, 720),
++             ("refract-upper-right", 15360, 0, 1920, 720)]
++above = {"refract-upper-left": "refract-left",
++         "refract-upper-right": "refract-right"}
++more = plan_positions(six, order, park=["DP-2"], below=below, above=above)
++assert {n: p for n, p in more.items() if n not in above} == at
++assert more["refract-upper-left"] == (at["refract-left"][0], -720)
++assert more["refract-upper-right"] == (at["refract-right"][0], -720)
++only = plan_positions(now[:4] + six[6:], order, park=["DP-2"], above=above)
++assert only["DP-2"][1] == 1080 and only["refract-upper-left"][1] == -720
++rects = {n: (x, y, w, h) for n, x, y, w, h in six}
++for n, x, y in plan_moves(six, more):       # as Hyprland is told, one by one
++    rects[n] = (x, y) + rects[n][2:]
++    assert not any(_overlaps(rects[n], r) for m, r in rects.items() if m != n)
++assert all(rects[n][0] - rects["eDP-1"][0] == more[n][0] - more["eDP-1"][0]
++           and rects[n][1] - rects["eDP-1"][1] == more[n][1] for n in more)
 +four = now[:4]
 +assert plan_positions(four, order, park=["DP-2"]) == plan_positions(
 +    four, order, park=["DP-2"], below={})
++
++# a config reload gives them Hyprland's own size: ours comes back, in place
++from refract.core import hypr                               # noqa: E402
++from refract.core.vdisplay_hypr import HyprlandScreenCapture  # noqa: E402
++
++cap = HyprlandScreenCapture.__new__(HyprlandScreenCapture)
++cap.specs = [("virtual", (1920, 1080)), ("virtual", (1920, 720)),
++             ("virtual", (1920, 720)), ("monitor", "eDP-1")]
++cap._outputs = ["refract-left", "refract-lower-left", "refract-upper-left",
++                "eDP-1"]
++state = [{"name": n, "x": 5, "y": y, "width": w, "height": h}
++         for n, y, w, h in (("eDP-1", 0, 3840, 2160),
++                            ("refract-left", 1, 1920, 1080),
++                            ("refract-lower-left", 2, 1920, 1080),
++                            ("refract-upper-left", 3, 1920, 720))]
++told, real = [], (hypr.monitors, hypr.set_monitor)
++hypr.monitors, hypr.set_monitor = lambda: state, lambda *a: told.append(a)
++try:
++    assert cap.hold_sizes() == ["refract-lower-left"]
++    assert told == [("refract-lower-left", "1920x720@60", 5, 2)]
++    state[2]["height"] = 720
++    assert cap.hold_sizes() == [] and len(told) == 1
++finally:
++    hypr.monitors, hypr.set_monitor = real
++
++# ...and better still it changes nothing: Hyprland is told about them
++import json                                                # noqa: E402
++import tempfile                                            # noqa: E402
++
++state = [{"name": "eDP-1", "id": 0, "x": 0, "y": 0, "width": 3840,
++          "height": 2160, "scale": 2.0},
++         {"name": "DP-2", "id": 1, "x": 1920, "y": 1800, "width": 3840,
++          "height": 1080, "scale": 1.0},
++         {"name": "refract-upper-left", "id": 2, "x": -1920, "y": -720,
++          "width": 1920, "height": 720, "scale": 1.0}]
++win = {"pid": 7, "monitor": 1, "at": [1920, 1800], "size": [3840, 1080]}
++real = hypr.monitors, hypr.ctl
++hypr.monitors, hypr.ctl = lambda: state, lambda *a: json.dumps([win])
++try:
++    with tempfile.TemporaryDirectory() as d:
++        path = os.path.join(d, "rules.lua")
++        hypr.keep_monitors("DP-2", path)
++        text = open(path).read()
++        assert "eDP-1" not in text and text.count("hl.monitor") == 2
++        assert ('output = "refract-upper-left", mode = "1920x720@60", '
++                'position = "-1920x-720"') in text
++        assert 'output = "DP-2", mode = "highres"' in text, "2D or 3D"
++        hypr.forget_monitors(path)
++        hypr.forget_monitors(path)
++        assert os.listdir(d) == []
++    assert hypr.fills(7, "DP-2") and hypr.fills(8, "DP-2") is None
++    win["at"] = [0, 0]
++    assert hypr.fills(7, "DP-2") is False
++finally:
++    hypr.monitors, hypr.ctl = real
 +
 +# -- what the wearer sees, with the settings in use and with others
 +FOV = 23.5
@@ -4312,7 +5941,7 @@ index 0000000..33fb9c8
 +    assert top < upper_edge - 0.5, (top, upper_edge)
 +
 +    # looking down: all of the lower row is in view, and some of the upper
-+    down = lower.view_down(width, distance, aspect, FOV, deg, share)
++    down = lower.view_shift(width, distance, aspect, FOV, deg, share)
 +    if width / distance < 0.9:
 +        view = turn @ rot_x(-math.radians(down))
 +        proj = perspective(FOV, 1920 / 1080)
@@ -4325,13 +5954,31 @@ index 0000000..33fb9c8
 +        # and it takes less than looking straight at it
 +        assert down < deg
 +
++    # the upper row is the lower one's mirror image: its top edge is nearer
++    over = corners(lower.place(yaw, near, math.radians(deg), -12.0),
++                   wide, high, near, yaw)
++    far = np.linalg.norm(over, axis=1)
++    assert far[:2].max() < far[2:].min(), "the top must be nearer"
++    seen_over = (turn.T @ over.T).T
++    assert np.allclose(np.sort(seen_over[:, 1]), np.sort(-seen[:, 1]),
++                       atol=1e-5)
++    bottom = math.degrees(math.atan2(seen_over[2:, 1].min(),
++                                     -seen_over[2:, 2].mean()))
++    assert bottom > -upper_edge + 0.5, (bottom, upper_edge)
++    if width / distance < 0.9:
++        eye = ((turn @ rot_x(math.radians(down))).T @ over.T).T
++        clip = (proj @ np.c_[eye, np.ones(4)].T).T
++        y = clip[:, 1] / clip[:, 3]
++        assert y.min() > -1.0 and y.max() < 1.0, y
++
 +# -- the switch
-+look = lower.LookDown()
++look = lower.Look()
++ANGLES = [9.0, None]
 +
 +
 +def hold(down, seconds, side=True):
 +    for _ in range(int(seconds * 60)):
-+        look.update(down, 9.0, 1 / 60, side)
++        look.update(down, *ANGLES, 1 / 60, side)
 +    return look.at
 +
 +
@@ -4344,10 +5991,24 @@ index 0000000..33fb9c8
 +hold(12, 1.5)
 +assert hold(12, 1, side=False) == 1, "stays while passing the middle"
 +assert hold(None, 1) == 1
++hold(0, 2)
++assert hold(-40, 2) == 0, "there is no upper row"
++ANGLES = [9.0, 14.0]
++assert hold(-9.2, 5) == 0, "how the head rests when facing a side screen"
++assert hold(-16, 0.05) == 0 and hold(0, 1) == 0
++assert hold(-16, 1.5) == -1
++assert hold(-11, 2) == -1, "it must not flicker around the angle"
++assert hold(-9.2, 1.5) == 0, "resting must bring it back"
++assert hold(-30, 2, side=False) == 0, "looking up past the laptop"
++assert hold(-16, 1.5) == -1 and hold(12, 1.5) == 1, "straight across"
++assert hold(-16, 1.5) == -1 and hold(-16, 1, side=False) == -1
++ANGLES = [None, 14.0]
++hold(0, 2)
++assert hold(30, 2) == 0, "there is no lower row"
 +look.reset()
 +last = 0.0
 +for _ in range(60):
-+    at_ = look.update(15, 9.0, 1 / 60)
++    at_ = look.update(15, 9.0, 14.0, 1 / 60)
 +    assert 0 <= at_ - last < 0.12, "a jump"
 +    last = at_
 +
@@ -4357,7 +6018,149 @@ index 0000000..33fb9c8
 +h.euler = h.eref = (0.0, 47.0, 10.0)
 +h.euler = (0.0, 57.0, -80.0)
 +assert abs(h.down_deg() - 10.0) < 1e-9
-+print("lower screens: ok")
++print("small screens: ok")
+diff --git a/tests/test_nod.py b/tests/test_nod.py
+new file mode 100644
+index 0000000..ad1fe7a
+--- /dev/null
++++ b/tests/test_nod.py
+@@ -0,0 +1,136 @@
++"""Nods that change the row, on simulated heads. No glasses needed."""
++import math
++import os
++import random
++import sys
++from types import SimpleNamespace
++
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++from refract.core.gesture import HeadBob, Nod               # noqa: E402
++from refract.desk import lower, scene as desk_scene         # noqa: E402
++
++
++def nod(size, secs, after=0.15, turn=0.0):
++    """(down, yaw) over time: out and back, then `after` of it past level."""
++    def at(t):
++        if t < secs:
++            s = math.sin(math.pi * t / secs)
++            return size * s, turn * s
++        if t < secs * 1.6:
++            return -size * after * math.sin(
++                math.pi * (t - secs) / (secs * 0.6)), 0.0
++        return 0.0, 0.0
++    return at
++
++
++def ramp(to, secs, hold, back=True, turn=0.0):
++    """Look somewhere, stay for `hold`, and come back or not."""
++    def ease(x):
++        x = max(0.0, min(1.0, x))
++        return x * x * (3 - 2 * x)
++
++    def at(t):
++        s = ease(t / secs)
++        if back:
++            s -= ease((t - secs - hold) / secs)
++        return to * s, turn * ease(t / secs)
++    return at
++
++
++def run(*moves, hz=52, gap=1.0, seed=1, size=None, d=None):
++    """Feed the moves one after another; what the detector said."""
++    rnd = random.Random(seed)
++    d = d or Nod()
++    out, t, base = [], 0.0, 47.0
++    for move, lasts in ((lambda _t: (0.0, 0.0), 1.0),) + tuple(
++            (m, None) for m in moves):
++        start = t
++        while t - start < (lasts or 2.5 + gap):
++            down, yaw = move(t - start)
++            hit = d.update(t, base + down + rnd.gauss(0, 0.05),
++                           170.0 + yaw + rnd.gauss(0, 0.05), size)
++            if hit:
++                out.append(hit)
++            t += rnd.uniform(0.7, 1.3) / hz
++    return out
++
++
++for hz in (30, 52, 120):
++    for size in (9, 12, 20, 30):
++        for secs in (0.3, 0.45, 0.6):
++            for after in (0.0, 0.2, 0.35):
++                for turn in (0.0, 3.0):
++                    case = (hz, size, secs, after, turn)
++                    assert run(nod(size, secs, after, turn), hz=hz) == [1], case
++                    assert run(nod(-size, secs, after, turn), hz=hz) \
++                        == [-1], case
++assert run(nod(12, .4), nod(12, .4), nod(-12, .4)) == [1, 1, -1]
++
++# what is not a nod
++assert run(nod(3.5, .4)) == [], "small movements"
++assert run(nod(7, .4), size=10.0) == [], "the setting counts"
++assert run(nod(4.5, .4), size=3.0) == [1]
++for to in (-25, -12, 12, 25, 40):
++    for secs in (0.2, 0.4, 0.8, 2.0):
++        assert run(ramp(to, secs, 0, back=False)) == [], ("look", to, secs)
++        for hold in (0.6, 1.0, 1.5):
++            assert run(ramp(to, secs, hold)) == [], ("glance", to, secs, hold)
++for yaw in (-80, -40, 40, 80):      # a dip on the way to another screen
++    for secs in (0.3, 0.5, 0.8):
++        def turning(t, yaw=yaw, secs=secs):
++            return nod(10, secs, 0)(t)[0], ramp(yaw, secs, 0, False)(t)[0]
++        assert run(turning) == [], ("turn", yaw, secs)
++d = Nod()                           # no samples for a while
++assert [d.update(t, p, 0) for t, p in ((0, 0), (1, 20), (2, 0))] == [0] * 3
++d = Nod()                           # angles that wrap
++assert sum(d.update(i / 60, (179 + (12 * math.sin(math.pi * (i - 60) / 24)
++                                    if 60 < i < 84 else 0) + 180) % 360 - 180,
++                    0) for i in range(150)) == 1
++
++# -- what it does to the rows
++look = lower.Look()
++both = {1, -1}
++assert [look.nod(w, both, t * 9) for t, w in enumerate(
++    (1, 1, -1, -1, -1, 1))] == [1, 1, 0, -1, -1, 0]
++assert look.nod(1, {-1}, 99) == 0, "there is no lower row"
++look.reset()
++look.nod(1, both, 0)
++for _ in range(120):
++    look.glide(1 / 60)
++assert look.at == 1.0, "it stays there by itself"
++
++# -- three nods are for the menu: whole chain, as Desk runs it
++for start in (0, 1, -1):
++    s = desk_scene.DeskScene()
++    app = SimpleNamespace(head=None, hud=SimpleNamespace(open=False))
++    s.app = None
++    s._cfg = lambda key: desk_scene.DEFAULTS[key]
++    s.look.row = start
++    bob, clock, rows = HeadBob(), [0.0], set()
++    real, desk_scene.time = desk_scene.time, SimpleNamespace(
++        monotonic=lambda: clock[0])
++    try:
++        for i in range(300):
++            t = clock[0] = i / 60
++            k = t - 1.0
++            down = nod(12, .4, .1)(k % .6)[0] if 0 <= k < 1.8 else 0.0
++            app.head = SimpleNamespace(nod_deg=lambda: (47 + down, 10.0))
++            s._nod(app, both, True)
++            rows.add(s.look.row)
++            if bob.update(t, -down):
++                s.on_head_bob(app)
++                app.hud.open = True
++    finally:
++        desk_scene.time = real
++    assert app.hud.open and s.look.row == start, (start, s.look.row)
++    assert 1 in rows
++
++# facing the laptop, or in the menu, nods do nothing
++for facing, menu in ((False, False), (True, True)):
++    s = desk_scene.DeskScene()
++    s._cfg = lambda key: desk_scene.DEFAULTS[key]
++    s.nods = SimpleNamespace(update=lambda *a: 1)
++    s._nod(SimpleNamespace(head=SimpleNamespace(nod_deg=lambda: (0, 0)),
++                           hud=SimpleNamespace(open=menu)), both, facing)
++    assert s.look.row == 0
++print("nods: ok")
 diff --git a/tests/test_notices.py b/tests/test_notices.py
 new file mode 100644
 index 0000000..f4f623e
@@ -4505,13 +6308,13 @@ index 0000000..b7fbd73
 +print("theme: ok")
 diff --git a/tools/calibrate-lock.sh b/tools/calibrate-lock.sh
 new file mode 100755
-index 0000000..25a90af
+index 0000000..9ecf641
 --- /dev/null
 +++ b/tools/calibrate-lock.sh
 @@ -0,0 +1,15 @@
 +#!/usr/bin/env bash
 +# Bound to Super+Ctrl+Space: the same as "Recenter now" in Refract's menu.
-+say() { notify-send -i refract Refract "$1" 2>/dev/null; }
++say() { notify-send -i refract Etalon "$1" 2>/dev/null; }
 +# in VR (monado-viture) the same key recenters the headset view instead
 +if pgrep -x monado-service >/dev/null; then
 +    printf recenter >/dev/udp/127.0.0.1/4242
@@ -4522,7 +6325,7 @@ index 0000000..25a90af
 +if .venv/bin/python -m refract.ctl recenter; then
 +    say "Recentered"
 +else
-+    say "Refract is not running"
++    say "Etalon is not running"
 +fi
 diff --git a/tools/glasses-autostart.sh b/tools/glasses-autostart.sh
 new file mode 100755
@@ -4567,13 +6370,27 @@ index 0000000..c040beb
 +done
 diff --git a/tools/hypr-setup.sh b/tools/hypr-setup.sh
 new file mode 100755
-index 0000000..2b3e5ab
+index 0000000..0ef76b2
 --- /dev/null
 +++ b/tools/hypr-setup.sh
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,29 @@
 +#!/usr/bin/env bash
-+# Tell xdg-desktop-portal-hyprland to use Refract's share picker.
++# Tell xdg-desktop-portal-hyprland to use Refract's share picker, and Hyprland
++# to keep our monitors as they are when it reloads its config.
 +set -e
++custom="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/custom.lua"
++if [ -f "${custom%/*}/hyprland.lua" ] && ! grep -qs refract-monitors "$custom"; then
++    cat >> "$custom" <<'LUA'
++
++-- Etalon: its screens keep their size and place when this config is reloaded, as each new
++-- wallpaper does. Etalon writes the file while it runs; without it nothing happens.
++do
++    local rules = loadfile((os.getenv("XDG_RUNTIME_DIR") or "") .. "/refract-monitors.lua")
++    if rules then rules() end
++end
++LUA
++    echo "Added the monitors to $custom"
++fi
 +here=$(dirname "$(readlink -f "$0")")
 +conf="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/xdph.conf"
 +mkdir -p "$(dirname "$conf")"
@@ -4603,12 +6420,25 @@ index 0000000..ae7dec0
 +    exit 0
 +fi
 +exec hyprland-share-picker "$@"
+diff --git a/tools/imu-probe.py b/tools/imu-probe.py
+index 70ec470..3642e41 100644
+--- a/tools/imu-probe.py
++++ b/tools/imu-probe.py
+@@ -49,7 +49,7 @@ def main():
+     a = ap.parse_args()
+ 
+     print(__doc__.split("\n\n")[0])
+-    print("\n  Quit any running Refract first -- USB access is exclusive.\n")
++    print("\n  Quit any running Etalon first -- USB access is exclusive.\n")
+ 
+     try:
+         v = Viture(quiet=True)
 diff --git a/tools/laptop-lock.py b/tools/laptop-lock.py
 new file mode 100755
-index 0000000..5fc6b6f
+index 0000000..abcb6b2
 --- /dev/null
 +++ b/tools/laptop-lock.py
-@@ -0,0 +1,373 @@
+@@ -0,0 +1,377 @@
 +#!/usr/bin/env python3
 +"""Center Refract's screens on the laptop panel, seen by the glasses camera.
 +
@@ -4645,6 +6475,10 @@ index 0000000..5fc6b6f
 +          "USB_2.0_Camera_SN0001-video-index0")
 +CALIBRATION = os.path.expanduser("~/.config/refract/laptop-lock.json")
 +W, H = 640, 360
++# Up and down the camera reads like a narrower lens: with --hfov's 75 degrees
++# the laptop's height came out 0.18 degrees off for each degree it was from the
++# middle, with this 0.01 (500 sightings against the glasses' pitch)
++VERTICAL_AS_HFOV = 65.0
 +# the lens makes the panel read narrower away from the centre of the frame,
 +# which would pull the side screens over it
 +WIDTH_MAX_OFF_DEG = 10.0
@@ -4755,9 +6589,9 @@ index 0000000..5fc6b6f
 +
 +def angles(point, boresight, hfov):
 +    """(right, down) degrees from the gaze to a frame point."""
-+    f = (W / 2) / math.tan(math.radians(hfov) / 2)
-+
 +    def ang(p, size):
++        f = (W / 2) / math.tan(math.radians(
++            hfov if size == W else VERTICAL_AS_HFOV) / 2)
 +        return math.degrees(math.atan((p - 0.5) * size / f))
 +
 +    return (ang(point[0], W) - ang(boresight[0], W),
@@ -4831,7 +6665,7 @@ index 0000000..5fc6b6f
 +def notify(msg):
 +    print(msg, flush=True)
 +    try:
-+        subprocess.Popen(["notify-send", "-i", "refract", "Refract", msg])
++        subprocess.Popen(["notify-send", "-i", "refract", "Etalon", msg])
 +    except OSError:
 +        pass
 +
@@ -4982,9 +6816,35 @@ index 0000000..5fc6b6f
 +        sys.exit(main())
 +    except KeyboardInterrupt:
 +        pass
+diff --git a/tools/mcu-log.py b/tools/mcu-log.py
+index 13e79ab..bacfc1e 100644
+--- a/tools/mcu-log.py
++++ b/tools/mcu-log.py
+@@ -39,7 +39,7 @@ def main():
+     try:
+         v = Viture(quiet=True)
+     except RuntimeError as e:
+-        sys.exit("  %s\n  (is Refract still running?)" % e)
++        sys.exit("  %s\n  (is Etalon still running?)" % e)
+ 
+     t0 = time.time()
+     seen = {}
+diff --git a/tools/temple-tap-probe.py b/tools/temple-tap-probe.py
+index 08f812f..2e4efc2 100644
+--- a/tools/temple-tap-probe.py
++++ b/tools/temple-tap-probe.py
+@@ -434,7 +434,7 @@ def main():
+         return
+ 
+     print(__doc__)
+-    print("  Quit any running Refract first -- USB access is exclusive.\n")
++    print("  Quit any running Etalon first -- USB access is exclusive.\n")
+ 
+     try:
+         v = Viture(quiet=True)
 diff --git a/tools/vr-session.sh b/tools/vr-session.sh
 new file mode 100755
-index 0000000..ec2d0b0
+index 0000000..4b484a0
 --- /dev/null
 +++ b/tools/vr-session.sh
 @@ -0,0 +1,31 @@
@@ -4994,7 +6854,7 @@ index 0000000..ec2d0b0
 +#   start : run by Hyprland at login; starts VR if "arm" asked for it
 +flag=$HOME/.local/state/vr-after-login
 +url=https://immersive-web.github.io/webxr-samples/immersive-vr-session.html
-+say() { notify-send -i refract Refract "$1" 2>/dev/null; }
++say() { notify-send -i refract Etalon "$1" 2>/dev/null; }
 +case $1 in
 +    arm)
 +        "$HOME/.local/bin/vr-gpu" on >/dev/null || { say "Could not arm NVIDIA"; exit 1; }
