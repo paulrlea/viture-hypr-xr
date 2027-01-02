@@ -107,8 +107,9 @@ moving. Both are in Desk's settings and off at first.
 One big flat screen for films, fixed to your view instead of the room. Look at
 the screen with the film and choose "Cinema mode: this screen" in the menu, or
 run `etalon-ctl cinema`; the same again leaves it. Nods and gaze do nothing
-meanwhile, and the laptop lock's camera and infrared light are off. New, and not
-yet tried with a whole film.
+meanwhile, and the laptop lock's camera and infrared light are off. The picture
+sits at the same distance as the other screens; if you see double, change "Cinema
+distance", and if its edges look cut off, make "Cinema size" smaller.
 
 ## New wallpapers and other reloads
 

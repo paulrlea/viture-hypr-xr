@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index e43eb79..46f4dc0 100644
+index e43eb79..ca1b4c1 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,23 +1,28 @@
@@ -139,7 +139,7 @@ index e43eb79..46f4dc0 100644
    whole row swings so that screen is straight ahead.
  - **Follow my head**: the screens stay put until you look more than a set
    angle away, then ease after you.
-@@ -145,6 +151,18 @@ Picking a preset sets *Fill view*, *Screen angle*, *Spacing* and (for
+@@ -145,6 +151,20 @@ Picking a preset sets *Fill view*, *Screen angle*, *Spacing* and (for
  Compact) *Screen size* for you. Change any of those afterwards and it
  becomes **Custom**. Your settings are saved automatically.
  
@@ -153,12 +153,14 @@ index e43eb79..46f4dc0 100644
 +`1` `2` `3`, `,` and `.` (or `etalon-ctl left | centre | right`) change the
 +screen meanwhile. Nods and looking do nothing, and the laptop lock's camera and
 +infrared light are off. *Cinema size* and *Cinema distance* appear in the menu
-+while it is on; the distance is where your eyes meet, not how big it looks.
++while it is on. The distance is where your eyes meet, not how big it looks, and
++starts out as that of the other screens. If you see double, change it. If the
++left and right edges look cut off, make the size smaller.
 +
  ### Desk settings
  
  All in the HUD, live; each takes effect immediately.
-@@ -184,19 +202,19 @@ All in the HUD, live; each takes effect immediately.
+@@ -184,19 +204,19 @@ All in the HUD, live; each takes effect immediately.
  
  ## Display Handoff
  
@@ -183,7 +185,7 @@ index e43eb79..46f4dc0 100644
  blank.
  
  ---
-@@ -222,8 +240,8 @@ blank.
+@@ -222,8 +242,8 @@ blank.
  
  ### About this version
  
@@ -194,7 +196,7 @@ index e43eb79..46f4dc0 100644
  same is in `refract --version`.
  
  ---
-@@ -242,19 +260,22 @@ Everything works from a terminal, whatever has keyboard focus.
+@@ -242,19 +262,22 @@ Everything works from a terminal, whatever has keyboard focus.
  | `--monitor DP-1` | Which output the glasses are, if auto-detection picks wrong |
  | `--conflicts ask\|stop\|uninstall\|ignore` | What to do if another XR driver (Breezy Desktop, XRLinuxDriver) is holding the glasses |
  | `--log-tap` | Print what the tap detector sees and decides, to debug taps |
@@ -220,7 +222,7 @@ index e43eb79..46f4dc0 100644
  ### What you need
  
  - **VITURE Pro XR glasses** (other models are untested), connected by USB-C in
-@@ -262,7 +283,7 @@ if Refract is not running or does not know the command.
+@@ -262,7 +285,7 @@ if Refract is not running or does not know the command.
    so a video-only adapter will not work.
  - **3DoF only.** The Pro XR has no cameras, so head *position* is not tracked,
    only where you are looking.
@@ -229,7 +231,7 @@ index e43eb79..46f4dc0 100644
    tested on. Virtual monitors come from GNOME's own APIs, so there is no X11
    path, and other GNOME versions are untested.
  - **KDE Plasma 6 on Wayland is experimental**, and this version has not been
-@@ -281,9 +302,9 @@ sudo apt install ./refract_0.1.7_amd64.deb
+@@ -281,9 +304,9 @@ sudo apt install ./refract_0.1.7_amd64.deb
  
  Download the `.deb` from the
  [Releases page](https://github.com/parheliatech/refract/releases). `apt` pulls
@@ -241,7 +243,7 @@ index e43eb79..46f4dc0 100644
  `refract`.
  
  - **Upgrade:** the same command with the newer file. Your settings in
-@@ -310,7 +331,7 @@ with `packaging/build-appimage.sh`.
+@@ -310,7 +333,7 @@ with `packaging/build-appimage.sh`.
  chmod +x Refract-*.AppImage
  ./Refract-*.AppImage setup-usb     # once: USB access to the glasses, asks for sudo
  ./Refract-*.AppImage
@@ -250,7 +252,7 @@ index e43eb79..46f4dc0 100644
  ```
  
  It carries its own GTK, GStreamer and Python, and uses the system's graphics
-@@ -329,10 +350,10 @@ cd ~/Refract
+@@ -329,10 +352,10 @@ cd ~/Refract
  The installer checks what you have, downloads VITURE's Linux SDK from VITURE
  (it is not ours to ship, and using it means accepting VITURE's licence
  agreement above), builds a local Python environment, renders an icon and adds
@@ -263,7 +265,7 @@ index e43eb79..46f4dc0 100644
  installs the permission rule (the only part that needs `sudo`):
  `sudo tools/install-udev-rule.sh`. To build the `.deb` yourself:
  `packaging/build-deb.sh`.
-@@ -342,7 +363,7 @@ installs the permission rule (the only part that needs `sudo`):
+@@ -342,7 +365,7 @@ installs the permission rule (the only part that needs `sudo`):
  ## Where your settings are
  
  Everything is in one file, `~/.config/refract/config.json`, saved automatically a second after you stop changing things.
@@ -272,7 +274,7 @@ index e43eb79..46f4dc0 100644
  to your displays survives a logout.
  
  ---
-@@ -351,15 +372,15 @@ to your displays survives a logout.
+@@ -351,15 +374,15 @@ to your displays survives a logout.
  
  | Symptom | What to try |
  |---|---|
@@ -292,7 +294,7 @@ index e43eb79..46f4dc0 100644
  | Head tracking feels off | Run `refract --log-axis` and open an issue saying which axis each movement turns about. |
  | `refract` runs an old version after installing the `.deb` | An old launcher from `./install.sh` in `~/.local/bin` is shadowing it. Run `./install.sh --uninstall` from your checkout. |
  
-@@ -369,7 +390,7 @@ to your displays survives a logout.
+@@ -369,7 +392,7 @@ to your displays survives a logout.
  
  > ### ⚠️ An experiment, not a product
  >
@@ -301,7 +303,7 @@ index e43eb79..46f4dc0 100644
  > could carry a real piece of hardware software end to end, partly to explore
  > what a pair of 3DoF VITURE glasses is actually good for on Linux once you
  > drive them directly instead of through someone else's app, and what kind of
-@@ -382,9 +403,9 @@ to your displays survives a logout.
+@@ -382,9 +405,9 @@ to your displays survives a logout.
  > switches the glasses between 2D and side-by-side, so treat it as a
  > workbench, not an appliance.
  
@@ -313,7 +315,7 @@ index e43eb79..46f4dc0 100644
  
  **Forks and contributions are very welcome.** If it is useful to you, you can
  support the work at
-@@ -392,7 +413,7 @@ support the work at
+@@ -392,7 +415,7 @@ support the work at
  
  ## Licences
  
@@ -322,7 +324,7 @@ index e43eb79..46f4dc0 100644
  library, which is VITURE's and is not covered by that licence; the full
  accounting of everything it uses is in
  [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).
-@@ -403,7 +424,7 @@ accounting of everything it uses is in
+@@ -403,7 +426,7 @@ accounting of everything it uses is in
  refract/            the application (python -m refract)
    core/             head tracking, stereo renderer, capture, settings, handoff
    shell/            the HUD menu and global settings
@@ -3221,7 +3223,7 @@ index 0000000..4434544
 +            self.at = float(self.row)
 +        return self.at
 diff --git a/refract/desk/scene.py b/refract/desk/scene.py
-index f828235..16d7d1c 100644
+index f828235..a098ab8 100644
 --- a/refract/desk/scene.py
 +++ b/refract/desk/scene.py
 @@ -14,19 +14,26 @@ because rearranging the desktop kills a mirror stream (see enter()).
@@ -3253,7 +3255,7 @@ index f828235..16d7d1c 100644
  
  DEFAULTS = {
      "distance": 1.2,          # metres from the eye
-@@ -61,6 +68,38 @@ DEFAULTS = {
+@@ -61,6 +68,40 @@ DEFAULTS = {
      # sensor as the reference. Off by default -- outside a vehicle it would
      # cancel real head movement.
      "vehicle_mode": False,
@@ -3288,11 +3290,13 @@ index f828235..16d7d1c 100644
 +    "look_up": 14.0,          # why more than look_down: see lower.BACK_UP
 +    # Cinema: one screen, fixed to the view (refract.desk.cinema)
 +    "cinema_size": 0.95,      # share of the view
-+    "cinema_distance": 3.0,   # metres: where the eyes meet, not the size
++    # metres: where the eyes meet, not the size. None: as the other screens,
++    # since a wearer used to those sees double at another distance
++    "cinema_distance": None,
  }
  
  # Layout presets: how far the head must turn to reach a side screen. In fill
-@@ -71,11 +110,34 @@ PRESETS = {
+@@ -71,11 +112,34 @@ PRESETS = {
      "wide": dict(fill=True, angle=0.0, spacing=2.0),
      "tight": dict(fill=True, angle=40.0, spacing=2.0),
      "compact": dict(fill=False, angle=0.0, spacing=2.0, width_deg=50.0),
@@ -3327,7 +3331,7 @@ index f828235..16d7d1c 100644
  
  # UNVERIFIED sign: not yet checked in a moving vehicle. If "Cancel vehicle
  # motion" makes the panning worse instead of steadier, flip it to -1.0.
-@@ -135,10 +197,16 @@ CONTENT_HZ_FOCUS = 0.0      # 0 = every frame
+@@ -135,10 +199,16 @@ CONTENT_HZ_FOCUS = 0.0      # 0 = every frame
  CONTENT_HZ_IDLE = 0.0       # with the C fast path
  CONTENT_HZ_IDLE_SLOW = 15.0  # the Python path
  
@@ -3345,7 +3349,7 @@ index f828235..16d7d1c 100644
  
      def __init__(self):
          self.app = None                   # set in enter(); guard before that
-@@ -154,10 +222,25 @@ class DeskScene(Scene):
+@@ -154,10 +224,25 @@ class DeskScene(Scene):
          self.failed = None
          self._dirty = True
          self._saved_positions = None      # restored when Desk exits
@@ -3371,7 +3375,7 @@ index f828235..16d7d1c 100644
          self.carousel_target = 0.0
          # frames put on each screen (a static monitor stops sending buffers
          # once painted, so "has it ever had content?" is the health check)
-@@ -193,14 +276,20 @@ class DeskScene(Scene):
+@@ -193,14 +278,20 @@ class DeskScene(Scene):
  
      def apply_preset(self, app, name):
          """Set the layout rows a preset stands for. "custom" changes nothing."""
@@ -3396,7 +3400,7 @@ index f828235..16d7d1c 100644
              if "width_deg" in spec:
                  cfg["size"] = round(2.0 * self._cfg("distance") * math.tan(
                      math.radians(spec["width_deg"]) * 0.5), 2)
-@@ -210,13 +299,30 @@ class DeskScene(Scene):
+@@ -210,13 +301,30 @@ class DeskScene(Scene):
          self._dirty = True
          self._say("layout: %s" % dict(PRESET_OPTIONS)[name], secs=2.0)
  
@@ -3428,7 +3432,7 @@ index f828235..16d7d1c 100644
  
          def set_follow(app, value):
              if not value:
-@@ -238,7 +344,8 @@ class DeskScene(Scene):
+@@ -238,7 +346,8 @@ class DeskScene(Scene):
              self._say(msg, secs=3.0)
  
          def reset(app):
@@ -3438,7 +3442,7 @@ index f828235..16d7d1c 100644
              app.config_dirty = True
              self.follow_yaw = 0.0
              self.vehicle.calibrating = False
-@@ -268,11 +375,74 @@ class DeskScene(Scene):
+@@ -268,11 +377,74 @@ class DeskScene(Scene):
                  "Cancel vehicle motion", S.INFO,
                  text="unavailable (no built-in motion sensor found)")
  
@@ -3459,8 +3463,8 @@ index f828235..16d7d1c 100644
 +                      section="desk", default=DEFAULTS["cinema_size"],
 +                      lo=0.5, hi=1.0, step=0.05, on_change=resize),
 +            S.Setting("Cinema distance", S.FLOAT, key="cinema_distance",
-+                      section="desk", default=DEFAULTS["cinema_distance"],
-+                      lo=1.0, hi=10.0, step=0.5, unit=" m",
++                      section="desk", default=self._cfg("distance"),
++                      lo=0.2, hi=6.0, step=0.05, unit=" m",
 +                      on_change=resize),
 +        ] if self.cinema else []) + [
 +            S.Setting("Lower screens", S.BOOL, key="lower", section="desk",
@@ -3513,7 +3517,7 @@ index f828235..16d7d1c 100644
              S.Setting("Distance", S.FLOAT, key="distance", section="desk",
                        default=DEFAULTS["distance"], lo=0.4, hi=6.0, step=0.1,
                        unit=" m", on_change=rebuild),
-@@ -290,6 +460,9 @@ class DeskScene(Scene):
+@@ -290,6 +462,9 @@ class DeskScene(Scene):
              S.Setting("Screen angle (0=auto)", S.FLOAT, key="angle",
                        section="desk", default=DEFAULTS["angle"], lo=0.0,
                        hi=110.0, step=5.0, unit=" deg", on_change=rebuild),
@@ -3523,7 +3527,7 @@ index f828235..16d7d1c 100644
              S.Setting("Yaw only (steady)", S.BOOL, key="yaw_only",
                        section="desk", default=DEFAULTS["yaw_only"]),
              vehicle_row,
-@@ -303,12 +476,58 @@ class DeskScene(Scene):
+@@ -303,12 +478,58 @@ class DeskScene(Scene):
                        on_change=lambda app, value: (
                            self.backlight.blank() if value
                            else self.backlight.restore())),
@@ -3582,7 +3586,7 @@ index f828235..16d7d1c 100644
      # -- desktop monitor arrangement --------------------------------------
  
      def _set_arrange(self, wanted):
-@@ -325,7 +544,10 @@ class DeskScene(Scene):
+@@ -325,7 +546,10 @@ class DeskScene(Scene):
                  if not all(order):
                      return
                  park = [displaymode.glasses_connector()]
@@ -3594,7 +3598,7 @@ index f828235..16d7d1c 100644
                  self._apply_layout(positions)
                  print("  desk arrange : %s" % "  ".join(
                      "%s@(%d,%d)" % (c, p[0], p[1]) for c, p in sorted(
-@@ -345,6 +567,58 @@ class DeskScene(Scene):
+@@ -345,6 +569,58 @@ class DeskScene(Scene):
          except Exception as e:                          # noqa: BLE001
              print("  desk arrange failed: %s" % e, flush=True)
  
@@ -3653,7 +3657,7 @@ index f828235..16d7d1c 100644
      def _restore_positions(self):
          """Put the real monitors back where `_saved_positions` found them,
          without tripping Mutter's "Logical monitors not adjacent" rejection.
-@@ -374,13 +648,22 @@ class DeskScene(Scene):
+@@ -374,13 +650,22 @@ class DeskScene(Scene):
          if self.app:
              self.app.reassert_output_soon()
  
@@ -3677,7 +3681,7 @@ index f828235..16d7d1c 100644
          order = []
          vi = 0
          for i in range(len(self.screens)):
-@@ -426,14 +709,28 @@ class DeskScene(Scene):
+@@ -426,14 +711,28 @@ class DeskScene(Scene):
                                              distance=self._cfg("distance"),
                                              curve=self._cfg("curve"),
                                              mipmaps=True))
@@ -3708,7 +3712,7 @@ index f828235..16d7d1c 100644
          try:
              self.cap.start()
          except Exception as e:                          # noqa: BLE001
-@@ -446,6 +743,12 @@ class DeskScene(Scene):
+@@ -446,6 +745,12 @@ class DeskScene(Scene):
          self.backlight.restore()
          self.vehicle.calibrating = False
          self.vehicle.integrator.reset()
@@ -3721,7 +3725,7 @@ index f828235..16d7d1c 100644
          # restore the desktop BEFORE the virtual monitors vanish
          if self._saved_positions:
              try:
-@@ -461,6 +764,7 @@ class DeskScene(Scene):
+@@ -461,6 +766,7 @@ class DeskScene(Scene):
              self.cap.stop()
              self.cap = None
          self.screens = []
@@ -3729,7 +3733,7 @@ index f828235..16d7d1c 100644
          # a resume from park must redo the whole bring-up
          self.started = False
          self._last_content = [0.0, 0.0, 0.0]
-@@ -493,20 +797,41 @@ class DeskScene(Scene):
+@@ -493,20 +799,41 @@ class DeskScene(Scene):
          head turn to its neighbour. An explicit angle tightens the arc; the
          screens then overlap, and the off-centre ones are pushed slightly
          further out so the one you face occludes them cleanly.
@@ -3772,7 +3776,7 @@ index f828235..16d7d1c 100644
          for i, screen in enumerate(self.screens):
              yaw = (i - (n - 1) / 2.0) * step
              # depth-stagger only when they overlap, so the focused screen
-@@ -515,8 +840,88 @@ class DeskScene(Scene):
+@@ -515,8 +842,88 @@ class DeskScene(Scene):
                              else 0.0)
              screen.set_geometry(width_m=width, distance=d, yaw=yaw,
                                  curve=self._cfg("curve"))
@@ -3794,7 +3798,7 @@ index f828235..16d7d1c 100644
 +                                    curve=self._cfg("curve"))
 +        if self.cinema:
 +            screen = self._screen_at(self.cinema)
-+            distance = self._cfg("cinema_distance")
++            distance = self._cfg("cinema_distance") or self._cfg("distance")
 +            screen.set_geometry(
 +                width_m=cinema.width(
 +                    screen.size_px[0] / float(screen.size_px[1]),
@@ -3861,7 +3865,7 @@ index f828235..16d7d1c 100644
      def _source(self, screen_index):
          """(capture, stream index) behind a screen. The mirror has its own
          session; the two virtual monitors share the other one."""
-@@ -530,6 +935,8 @@ class DeskScene(Scene):
+@@ -530,6 +937,8 @@ class DeskScene(Scene):
          if self.mcap:
              self.mcap.stop()
              self.mcap = None
@@ -3870,7 +3874,7 @@ index f828235..16d7d1c 100644
          try:
              self.mcap = ScreenCapture([("monitor", self.mirror_connector)],
                                        capture=True)
-@@ -556,6 +963,9 @@ class DeskScene(Scene):
+@@ -556,6 +965,9 @@ class DeskScene(Scene):
      def centre_on(self, index):
          """Swing the arc so screen `index` is straight ahead -- reaching the
          left monitor should not require turning 76 degrees."""
@@ -3880,7 +3884,7 @@ index f828235..16d7d1c 100644
          if not self.screens:
              return
          index = max(0, min(len(self.screens) - 1, index))
-@@ -567,8 +977,12 @@ class DeskScene(Scene):
+@@ -567,8 +979,12 @@ class DeskScene(Scene):
      # -- frame ------------------------------------------------------------
  
      def update(self, app, dt):
@@ -3894,7 +3898,7 @@ index f828235..16d7d1c 100644
                                    "Esc  menu, to quit"])
              return
  
-@@ -588,7 +1002,7 @@ class DeskScene(Scene):
+@@ -588,7 +1004,7 @@ class DeskScene(Scene):
          if self.mcap:
              self.mcap.pump(0.0)
          if not self.cap.ready():
@@ -3903,7 +3907,7 @@ index f828235..16d7d1c 100644
                                    "Esc  cancel"], ttl=0.5)
              return
          if not self.started:
-@@ -597,60 +1011,89 @@ class DeskScene(Scene):
+@@ -597,60 +1013,89 @@ class DeskScene(Scene):
              self._apply_stored(app)
              self._start_mirror()
              self._report_layout()
@@ -4027,7 +4031,7 @@ index f828235..16d7d1c 100644
              threshold = self._cfg("follow_threshold")
              delta = head_yaw - self.follow_yaw
              if abs(delta) > threshold:
-@@ -665,6 +1108,92 @@ class DeskScene(Scene):
+@@ -665,6 +1110,92 @@ class DeskScene(Scene):
          else:
              self.carousel = self.carousel_target
  
@@ -4120,7 +4124,7 @@ index f828235..16d7d1c 100644
      def _report_layout(self):
          """Print where the compositor actually put the monitors.
  
-@@ -687,7 +1216,26 @@ class DeskScene(Scene):
+@@ -687,7 +1218,26 @@ class DeskScene(Scene):
      def render_eye(self, app, eye):
          if self.failed or not self.screens:
              return
@@ -4147,7 +4151,7 @@ index f828235..16d7d1c 100644
          rot = app.head_rot()
          if self._cfg("yaw_only"):
              # vehicle compensation only composes cleanly once pitch and roll
-@@ -697,11 +1245,42 @@ class DeskScene(Scene):
+@@ -697,11 +1247,42 @@ class DeskScene(Scene):
                      and not self.vehicle.calibrating):
                  vehicle_yaw = VEHICLE_YAW_SIGN * self.vehicle.integrator.yaw_deg
              rot = yaw_only(rot, offset_deg=-vehicle_yaw)
@@ -4192,7 +4196,7 @@ index f828235..16d7d1c 100644
  
      # -- input ------------------------------------------------------------
  
-@@ -751,10 +1330,14 @@ class DeskScene(Scene):
+@@ -751,10 +1332,14 @@ class DeskScene(Scene):
              self.on_command(app, "follow")
          elif key in (g.KEY_1, g.KEY_2, g.KEY_3):
              self.centre_on({g.KEY_1: 0, g.KEY_2: 1, g.KEY_3: 2}[key])
@@ -4209,7 +4213,7 @@ index f828235..16d7d1c 100644
          else:
              return False
          return True
-@@ -767,6 +1350,22 @@ class DeskScene(Scene):
+@@ -767,6 +1352,22 @@ class DeskScene(Scene):
                  self.follow_yaw = 0.0
              app.config_dirty = True
              self._say("follow %s" % ("on" if cfg["follow"] else "off"))
@@ -5184,10 +5188,10 @@ index 8b1da1c..ab55043 100644
      check("About names both licences",
 diff --git a/tests/test_cinema.py b/tests/test_cinema.py
 new file mode 100644
-index 0000000..87e2159
+index 0000000..12a6bea
 --- /dev/null
 +++ b/tests/test_cinema.py
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,167 @@
 +"""Cinema mode: one screen, fixed to the view. No glasses needed; the drawing
 +itself is tested where there is a GPU."""
 +import math
@@ -5275,12 +5279,30 @@ index 0000000..87e2159
 +assert all(np.allclose(a, b) for x in shots for a, b in zip(x, shots[0]))
 +assert not any(x.shown for x in s.screens[1:] + [x[0] for x in s.small])
 +g = s.screens[0]._geom
-+for eye in (0, 1):                              # all of it in view, both eyes
++for eye in (0, 1):                              # its full height, both eyes
 +    c = np.array([[x * g["width_m"] / 2, y * g["width_m"] / VIEW / 2,
 +                   -g["distance"], 1] for x in (-1, 1) for y in (-1, 1)])
 +    c = (shots[0][eye] @ c.T).T
 +    c = c[:, :2] / c[:, 3:]
-+    assert np.allclose(abs(c[:, 1]), 0.95) and abs(c[:, 0]).max() < 1.0, c
++    assert np.allclose(abs(c[:, 1]), 0.95), c
++# the eyes are as far apart as for the other screens, whatever their distance:
++# a wearer used to those saw double at another one
++for d in (0.4, 1.2):
++    app.config["desk"]["distance"] = d
++    s._rebuild()
++    s.screens[0].shown.clear()
++    s.render_eye(app, 0)
++    s.render_eye(app, 1)
++    half = d * math.tan(math.radians(FOV / 2)) * VIEW
++    want = app.ipd / half
++    a, b = ((m @ (0, 0, -s.screens[0]._geom["distance"], 1))
++            for m in s.screens[0].shown)
++    assert abs((a[0] / a[3] - b[0] / b[3]) - want) < 1e-4
++app.config["desk"]["cinema_distance"] = 3.0         # or as set by hand
++s._rebuild()
++assert s.screens[0]._geom["distance"] == 3.0
++del app.config["desk"]["cinema_distance"], app.config["desk"]["distance"]
++s._rebuild()
 +
 +# another screen, the laptop, and back
 +s.centre_on(2)
